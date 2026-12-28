@@ -255,8 +255,19 @@ function frameProto:RemoveDR(event, guid, cat)
 	activeIcons[index]:SetAnchor(activeIcons[index-1], self.direction, self.spacing)
 end
 
+function frameProto:GetCategoryGroup()
+	if self.categoryGroup then return self.categoryGroup end
+	local unit = self.GetUnit and self:GetUnit() or nil
+	if type(unit) ~= "string" or unit == "" then return nil end
+	local base = unit:match("^(%a+)")
+	if base == "party" or base == "raid" then return "party" end
+	if base == "arena" then return "arena" end
+	if base == "player" or base == "target" or base == "focus" then return base end
+end
+
 function frameProto:UpdateDR(event, guid, cat, isFriend, texture, count, duration, expireTime)
-	if not addon.db.profile.categories[cat] then return end
+	local categories = addon:GetUnitCategories(self:GetCategoryGroup())
+	if not categories[cat] then return end
 
 	if (guid ~= self.guid or (isFriend and not addon.db.profile.friendly)) and not addon.testMode then
 		return
@@ -430,9 +441,14 @@ local function GetSecureGUID(self)
 	return UnitGUID(self:GetUnit()) or unit
 end
 
-function addon:SpawnFrame(anchor, secure, GetDatabase)
+-- GetUnit is optional: Blizzard's compact/raid frames and sArena's enemy
+-- frames expose their unit token as a field instead of relying solely on
+-- SecureButton_GetModifiedUnit.
+function addon:SpawnFrame(anchor, secure, GetDatabase, GetUnit, categoryGroup)
+	local getUnit = GetUnit or function() return SecureButton_GetModifiedUnit(secure) or "" end
 	local frame = addon:SpawnGenericFrame(anchor, GetDatabase, GetSecureGUID, OnSecureEnable, OnSecureDisable,
-		'GetUnit', function() return SecureButton_GetModifiedUnit(secure) or "" end
+		'GetUnit', getUnit,
+		'categoryGroup', categoryGroup
 	)
 	secure:HookScript('OnAttributeChanged', function(_, name)
 		if name == "unit" and addon.active and frame.enabled then

@@ -30,6 +30,7 @@ local IsResting = _G.IsResting
 local IsSpellKnown = _G.IsSpellKnown
 local next = _G.next
 local pairs = _G.pairs
+local pcall = _G.pcall
 local PlaySoundFile = _G.PlaySoundFile
 local select = _G.select
 local setmetatable = _G.setmetatable
@@ -83,6 +84,17 @@ end
 addon.SPELLS = SPELLS
 addon.SPELLS_BY_CATEGORY = SPELLS_BY_CATEGORY
 
+-- IsSpellKnown's second argument (pet spellbook) is not available on every
+-- client build; fall back to the single-argument form when needed.
+local function IsSpellKnownSafe(id, pet)
+	local ok, known = pcall(IsSpellKnown, id, pet)
+	if ok then
+		return known
+	end
+	ok, known = pcall(IsSpellKnown, id)
+	return ok and known or false
+end
+
 -- Search icons on demand
 setmetatable(ICONS, { __index = function(t, category)
 	local icon
@@ -93,10 +105,10 @@ setmetatable(ICONS, { __index = function(t, category)
 		for i, id in ipairs(SPELLS_BY_CATEGORY[category]) do
 			local thisIcon = select(3, GetSpellInfo(id))
 			if thisIcon then
-				if score < 30 and IsSpellKnown(id) then
+				if score < 30 and IsSpellKnownSafe(id) then
 					-- Character spell
 					icon, score = thisIcon, 30
-				elseif score < 20 and IsSpellKnown(id, true) then
+				elseif score < 20 and IsSpellKnownSafe(id, true) then
 					-- Pet spell
 					icon, score = thisIcon, 20
 				elseif score < 10 then
@@ -154,42 +166,29 @@ end
 
 local runningDR = {}
 local StartTimer, StopTimer
-local PLAYER_GUID = UnitGUID("player")
 
 local function SpawnDR(guid, category, isFriend, increase, duration)
-    if
-        guid == PLAYER_GUID and
-        category ~= 'ctrlstun' and
-        category ~= 'Controlled stuns' and
-        category ~= 'fear' and
-        category ~= 'Fears' and
-        category ~= 'disorient' and
-        category ~= 'Disorients'
-    then
-        return
-    else
-        local targetDR = runningDR[guid]
-        if not targetDR then
-            targetDR = new()
-            runningDR[guid] = targetDR
-        end
-        local dr = targetDR[category]
-        local now = GetTime()
-        if not dr then
-            dr = new()
-            dr.isFriend = isFriend
-            dr.texture = ICONS[category]
-            dr.count = 0
-            targetDR[category] = dr
-        end
-        dr.count = dr.count + increase
-        dr.expireTime = now + duration
-        if dr.count > 0 then
-            assert(type(duration) == "number")
-            addon:SendMessage('UpdateDR', guid, category, isFriend, dr.texture, dr.count, duration, dr.expireTime)
-        end
-        StartTimer()
+	local targetDR = runningDR[guid]
+	if not targetDR then
+		targetDR = new()
+		runningDR[guid] = targetDR
 	end
+	local dr = targetDR[category]
+	local now = GetTime()
+	if not dr then
+		dr = new()
+		dr.isFriend = isFriend
+		dr.texture = ICONS[category]
+		dr.count = 0
+		targetDR[category] = dr
+	end
+	dr.count = dr.count + increase
+	dr.expireTime = now + duration
+	if dr.count > 0 then
+		assert(type(duration) == "number")
+		addon:SendMessage('UpdateDR', guid, category, isFriend, dr.texture, dr.count, duration, dr.expireTime)
+	end
+	StartTimer()
 end
 
 local function RemoveDR(guid, cat)
@@ -220,18 +219,27 @@ local function RemoveAllDR(guid)
 	end
 end
 
-local function ParseCLEU(self, timestamp, event, sourceGUID, srcName, srcFlags, guid, name, flags, spellId, spell, spellSchool, auraType, ...)
---local function ParseCLEU(self, _, timestamp, event, _, srcName, srcFlags, guid, name, flags, spellId, spell, ...)
---    print(self, ' - self')
---    print(timestamp, ' - timestamp')
---    print(event, ' - event')
---    print(sourceGUID, ' - sourceGUID')
---    print(srcName, ' - srcName')
---    print(srcFlags, ' -srcFlags')
---    print(guid, '- guid')
---    print(name, '- name')
---    print(spellId, ' - spellId')
---    print(spell, ' - spell')
+-- CallbackHandler prepends the event name to the handler arguments. The 5.4.8
+-- client uses the pre-8.0 combat log payload, so the actual arguments are:
+-- timestamp, event, hideCaster, sourceGUID, sourceName, sourceFlags,
+-- sourceRaidFlags, destGUID, destName, destFlags, destRaidFlags, spellID,
+-- spellName, spellSchool, auraType, ...
+-- The first argument is inspected as well so the parser also works if the
+-- event name is not forwarded.
+local function ParseCLEU(...)
+	local first = select(1, ...)
+	local timestamp, event, hideCaster, sourceGUID, srcName, srcFlags,
+		srcRaidFlags, guid, name, flags, destRaidFlags, spellId, spell,
+		spellSchool, auraType
+	if type(first) == "string" and first == "COMBAT_LOG_EVENT_UNFILTERED" then
+		timestamp, event, hideCaster, sourceGUID, srcName, srcFlags,
+			srcRaidFlags, guid, name, flags, destRaidFlags, spellId, spell,
+			spellSchool, auraType = select(2, ...)
+	else
+		timestamp, event, hideCaster, sourceGUID, srcName, srcFlags,
+			srcRaidFlags, guid, name, flags, destRaidFlags, spellId, spell,
+			spellSchool, auraType = ...
+	end
 	if event == 'UNIT_DIED' then
 		if runningDR[guid] then
 			--RemoveAllDR(guid)
@@ -334,7 +342,7 @@ do
 			PlaySoundFile(media, "SFX")
 		end
 		if running then
-			C_Timer:After(0.1, Tick)
+			C_Timer.After(0.1, Tick)
 		end
 	end
 

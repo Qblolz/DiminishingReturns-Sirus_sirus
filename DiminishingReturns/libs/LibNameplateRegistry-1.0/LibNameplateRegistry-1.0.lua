@@ -715,7 +715,7 @@ function LNR_Private:UPDATE_MOUSEOVER_UNIT()
                     Debug(INFO, 'Guid found for', data.name, 'mouseover');
                     --@end-debug@]===]
 
-                    break; -- we found what we were looking for, no need to continue
+                    break -- we found what we were looking for, no need to continue
                 else
                     Debug(HighlightFailsReported and INFO2 or WARNING, 'bad cache on highlight check:', unitName, "V/S:", data.name, 'mouseover');
                     failCount = failCount + 1;
@@ -937,7 +937,7 @@ do -- - Main plate tracking mechanism : :LookForNewPlates(), :CheckPlatesForTarg
                     CurrentTarget = false; -- IsPlateTargeted got it wrong so let's try again
                 end
 
-                break; -- there can be only one target
+                break -- there can be only one target
             end
         end
 

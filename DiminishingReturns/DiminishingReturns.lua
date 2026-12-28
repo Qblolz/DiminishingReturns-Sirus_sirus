@@ -62,9 +62,41 @@ local DEFAULT_CONFIG = {
 	immunityOnly = false,
 	pveMode = false,
 	icons = {},
-	friendly = false,
+	-- Per-unit category overrides. A missing entry means "use the global
+	-- profile.categories set"; icons stay global.
+	unitCategories = {},
+	-- The Sirus build tracks the player's own fear/disorient/stun DR; show
+	-- friendly units by default so those icons are actually visible.
+	friendly = true,
 }
 addon.DEFAULT_CONFIG = DEFAULT_CONFIG
+
+addon.UNIT_GROUPS = { "player", "target", "focus", "party", "arena" }
+
+function addon:GetUnitCategories(unitGroup)
+	local profile = self.db and self.db.profile
+	if not profile then return {} end
+	local custom = unitGroup and profile.unitCategories and profile.unitCategories[unitGroup]
+	if custom then
+		return custom
+	end
+	return profile.categories
+end
+
+function addon:HasCustomUnitCategories(unitGroup)
+	local profile = self.db and self.db.profile
+	return profile and profile.unitCategories and profile.unitCategories[unitGroup] ~= nil or false
+end
+
+function addon:SetUnitCategories(unitGroup, categories, silent)
+	local profile = self.db and self.db.profile
+	if not profile or not unitGroup then return end
+	profile.unitCategories = profile.unitCategories or {}
+	profile.unitCategories[unitGroup] = categories
+	if not silent then
+		self:SendMessage('OnFrameConfigChanged')
+	end
+end
 
 function addon:OnProfileChanged(self, ...)
 	addon:SendMessage('OnProfileChanged')

@@ -447,6 +447,18 @@ Data.spells = {
 	[64804] = "entrapment",
 	[64804] = "entrapment",
 	[19185] = "entrapment",
+
+	--[[ MONK (Sirus 5.4.8) ]]--
+	-- Fill these in as IDs are confirmed. The lines below are only a
+	-- commented template; move each entry into the proper category section
+	-- above once verified.
+	-- [116705] = "silence",  -- Spear Hand Strike
+	-- [119381] = "ctrlstun", -- Leg Sweep
+	-- [113656] = "ctrlstun", -- Fists of Fury
+	-- [119392] = "ctrlstun", -- Charging Ox Wave
+	-- [115078] = "disorient", -- Paralysis
+	-- [116844] = "disorient", -- Ring of Peace
+	-- [117368] = "disarm",   -- Grapple Weapon
 }
 
 -- DR Category names

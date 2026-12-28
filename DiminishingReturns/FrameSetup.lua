@@ -19,6 +19,7 @@ local IsLoggedIn = _G.IsLoggedIn
 local pairs = _G.pairs
 local pcall = _G.pcall
 local select = _G.select
+local tostring = _G.tostring
 --GLOBALS>
 
 local supportState = {}
@@ -55,6 +56,8 @@ end
 
 function addon:RegisterFrame(name, callback)
 	frameCallbacks[name] = callback
+	-- Frames created by FrameXML are usually already available (and may have
+	-- missed the RegisterUnitWatch hook), so try to attach right away.
 	if not addon.CheckFrame(_G[name]) then
 		addon:Debug('Registered callback for frame', name)
 	end
@@ -81,7 +84,9 @@ local function CanBeLoaded(name)
 	if name == "FrameXML" then
 		return true
 	else
-		local loadable, reason = select(4, GetAddOnInfo(name))
+		-- GetAddOnInfo returns name, title, notes, enabled, loadable, reason,
+		-- security; the loadable flag is the fifth value.
+		local loadable, reason = select(5, GetAddOnInfo(name))
 		if not loadable and reason == "DEMAND_LOADED" then
 			return true
 		end
@@ -124,7 +129,7 @@ function addon:RegisterAddonSupport(name, callback)
                 if reason == 'MISSING' then
                     supportState[name] = '|cffbbbbbbnot installed|r'
                 else
-                    supportState[name] = '|cffff0000cannot be loaded: '.._G["ADDON_"..reason]..'|r'
+                    supportState[name] = '|cffff0000cannot be loaded: '..tostring(_G["ADDON_"..reason] or reason)..'|r'
                 end
                 return
 			end

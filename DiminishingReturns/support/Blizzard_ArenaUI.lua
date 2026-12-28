@@ -31,7 +31,7 @@ addon:RegisterAddonSupport('Blizzard_ArenaUI', function()
 	addon:RegisterFrameConfig(addon.L['Blizzard: arena enemies'], GetDatabase)
 
 	local function SetupFrame(frame)
-		return addon:SpawnFrame(frame, frame, GetDatabase)
+		return addon:SpawnFrame(frame, frame, GetDatabase, nil, "arena")
 	end
 
 	for i = 1,5 do

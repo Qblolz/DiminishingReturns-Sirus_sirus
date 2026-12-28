@@ -227,7 +227,9 @@ local function OnScrollValueChanged(frame, value)
 	if frame.obj.noupdate then return end
 	local self = frame.obj
 	local status = self.status or self.localstatus
-	status.scrollvalue = value
+	-- Slider drags on 5.4.8 can produce fractional values. Table indices must
+	-- stay whole numbers, otherwise lines[i] is nil in RefreshTree.
+	status.scrollvalue = floor((tonumber(value) or 0) + 0.5)
 	self:RefreshTree()
 	AceGUI:ClearFocus()
 end
@@ -417,6 +419,10 @@ local methods = {
 
 		local first, last
 
+		-- Cached scroll positions can be fractional (saved from slider drags on
+		-- 5.4.8); round so they can index the lines table.
+		status.scrollvalue = floor((tonumber(status.scrollvalue) or 0) + 0.5)
+
 		scrollToSelection = status.scrollToSelection
 		status.scrollToSelection = nil
 
@@ -433,6 +439,9 @@ local methods = {
 			--check if we are scrolled down too far
 			if numlines - status.scrollvalue < maxlines then
 				status.scrollvalue = numlines - maxlines
+			end
+			if status.scrollvalue < 0 then
+				status.scrollvalue = 0
 			end
 			self.noupdate = nil
 			first, last = status.scrollvalue+1, status.scrollvalue + maxlines

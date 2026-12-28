@@ -1,10 +1,11 @@
-## Interface: 30400
+## Interface: 50400
 
 ## Title: Diminishing Returns
 ## Notes: |@Version: 5@|Attach diminishing return icons to unit frames.
-## Author: Adirelle
-## Version: v1.4.4
+## Author: Adirelle, Qblolz (Sirus Reborn adaptation)
+## Version: v1.4.4-sirus-548
 ## X-Date: 2014-11-25T06:34:32Z
+## X-5.4.8-Compat: Sirus spell data on 5.4.8 client
 
 ## SavedVariables: DiminishingReturnsDB
 ## OptionalDeps: LibStub, CallbackHandler-1.0, Ace3, LibDualSpec-1.0, DRData-1.0, LibSharedMedia-3.0, LibNameplateRegistry-1.0, ButtonFacade, LibButtonFacade, AdiDebug, Gladdy
@@ -39,6 +40,7 @@ support\PitBull4.lua
 support\ShadowedUnitFrames.lua
 support\StellarUF.lua
 support\XPerl.lua
+support\sArena.lua
 
 # Always call last so anything is loaded
 support\Callback.lua

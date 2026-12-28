@@ -88,7 +88,7 @@ L["Y offset"] = true
 -- %Localization: diminishingreturns
 -- THE END OF THE FILE IS UPDATED BY A SCRIPT
 -- ANY CHANGE BELOW THESES LINES WILL BE LOST
--- CHANGES SHOULD BE MADE USING http://www.wowace.com/addons/diminishingreturns/localization/
+-- CHANGES SHOULD BE MADE USING THE LOCALIZATION FILES
 
 -- @noloc[[
 

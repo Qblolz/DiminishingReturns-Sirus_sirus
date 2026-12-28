@@ -49,7 +49,7 @@ local function CreateOptions()
 		for i, spellId in ipairs(spells) do
 			local name, _, icon = GetSpellInfo(spellId)
 			if name and not tmp[name] then
-				local str = format('|T%s:0:0:0:0:64:64:4:60:4:60|t %s', icon, name)
+				local str = format('|T%s:16:16:0:0:64:64:4:60:4:60|t %s', icon, name)
 				tinsert(tmp, str)
 				iconValues[icon] = str
 				tmp[name] = true
@@ -90,11 +90,104 @@ local function CreateOptions()
 		order = order + 10
 	end
 
+	local sortedCategories = {}
+	for cat in pairs(SPELLS_BY_CATEGORY) do
+		sortedCategories[#sortedCategories + 1] = cat
+	end
+	table.sort(sortedCategories, function(a, b)
+		return tostring(CATEGORIES[a] or a) < tostring(CATEGORIES[b] or b)
+	end)
+
+	local unitGroupNames = {
+		player = "Player",
+		target = "Target",
+		focus = "Focus",
+		party = "Party",
+		arena = "Arena",
+	}
+	local unitCategoryGroups = {}
+	local unitGroupOrder = 10
+	for _, group in ipairs(addon.UNIT_GROUPS) do
+		local groupArgs = {
+			useGlobal = {
+				name = L["Use global categories"],
+				desc = L["When enabled, this unit follows the global category selection. Changing any category below creates a separate set for this unit."],
+				type = "toggle",
+				order = 1,
+				width = "full",
+				get = function()
+					return not addon:HasCustomUnitCategories(group)
+				end,
+				set = function(_, value)
+					if value then
+						addon:SetUnitCategories(group, nil)
+					else
+						local copy = {}
+						for key, enabled in pairs(addon:GetUnitCategories(group)) do
+							copy[key] = enabled
+						end
+						addon:SetUnitCategories(group, copy)
+					end
+				end,
+			},
+			header = {
+				name = L["Categories"],
+				type = "header",
+				order = 2,
+			},
+		}
+
+		local categoryOrder = 10
+		for _, cat in ipairs(sortedCategories) do
+			local categoryName = CATEGORIES[cat] or cat
+			groupArgs[cat] = {
+				name = function()
+					return format("|T%s:16:16:0:0:64:64:4:60:4:60|t %s", ICONS[cat], categoryName)
+				end,
+				desc = L["Toggle this category for this unit."],
+				type = "toggle",
+				order = categoryOrder,
+				get = function()
+					return addon:GetUnitCategories(group)[cat] == true
+				end,
+				set = function(_, value)
+					local current = addon:GetUnitCategories(group)
+					if not addon:HasCustomUnitCategories(group) then
+						local copy = {}
+						for key, enabled in pairs(current) do
+							copy[key] = enabled
+						end
+						addon:SetUnitCategories(group, copy, true)
+						current = copy
+					end
+					current[cat] = value
+					addon:SendMessage("OnFrameConfigChanged")
+				end,
+			}
+			categoryOrder = categoryOrder + 10
+		end
+
+		unitCategoryGroups[group] = {
+			name = L[unitGroupNames[group] or group],
+			type = "group",
+			order = unitGroupOrder,
+			args = groupArgs,
+		}
+		unitGroupOrder = unitGroupOrder + 10
+	end
+
 	options = {
 		name = OPTION_CATEGORY,
 		type = 'group',
 		childGroups = 'tab',
 		args = {
+			unitCategories = {
+				name = L["Per-unit categories"],
+				type = "group",
+				childGroups = "tab",
+				order = 22,
+				args = unitCategoryGroups,
+			},
 			general = {
 				name = L['General'],
 				type = 'group',
@@ -380,7 +473,7 @@ local function CreateOptions()
 				type = 'header',
 			},
 			version = {
-				name = "DiminishingReturns v1.4.4 2014-11-25T06:34:32Z",
+				name = "DiminishingReturns v1.4.4-sirus-548 (5.4.8)\n|cff808080Sirus Reborn: Qb (qblolz)|r",
 				type = 'description',
 				fontSize = "medium",
 				order = 10,
