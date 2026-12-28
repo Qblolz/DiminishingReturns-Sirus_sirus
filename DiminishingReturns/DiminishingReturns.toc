@@ -13,6 +13,7 @@
 
 ## LoadManagers: AddonLoader
 ## X-LoadOn-Always: delayed
+## X-Sirus-Update: https://github.com/Qblolz/DiminishingReturns-Sirus_sirus/tree/sirus_reborn/DiminishingReturns
 
 #@no-lib-strip@
 libs\LibStub\LibStub.lua

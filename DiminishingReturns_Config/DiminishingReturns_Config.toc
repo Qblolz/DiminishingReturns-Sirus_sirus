@@ -8,6 +8,7 @@
 
 ## RequiredDeps: DiminishingReturns
 ## OptionalDeps: AceGUI-3.0-SharedMediaWidgets
+## X-Sirus-Update: https://github.com/Qblolz/DiminishingReturns-Sirus_sirus/tree/sirus_reborn/DiminishingReturns_Config
 
 # Use awesome AddonLoader to make the configuration LoD
 ## LoadManagers: AddonLoader
