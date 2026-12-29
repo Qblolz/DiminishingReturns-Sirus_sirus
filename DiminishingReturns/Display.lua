@@ -38,10 +38,10 @@ local ceil, GetTime, strformat = math.ceil, GetTime, string.format
 
 local function UpdateTimer(self)
 	local timer = self.timer
-	if not timer.expireTime then return end
+	if not timer or not timer.expireTime then return end
 	local timeLeft = timer.expireTime - GetTime()
 	if timeLeft <= 0 then
-		timer.expireTimer, timer.timeLeft = nil, nil
+		timer.expireTime, timer.timeLeft = nil, nil
 		return timer:Hide()
 	elseif timeLeft < 3 and addon.db.profile.bigTimer then
 		timeLeft = strformat("%.1f", ceil(timeLeft * 10) / 10)
@@ -66,6 +66,7 @@ local function SpawnIcon(self)
 
 	local border = CreateFrame("Frame", nil, icon)
 	border:SetPoint("CENTER", icon)
+	border:SetBackdrop(borderBackdrop)
 	border:SetWidth(self.iconSize + 2)
 	border:SetHeight(self.iconSize + 2)
 	icon.border = border
@@ -129,13 +130,13 @@ local function UpdateFrameSize(self)
 end
 
 local function RemoveDR(self, event, guid, cat)
-	if guid ~= self.guid then return end
+	if guid ~= self.guid or self.testMode then return end
 	local activeIcons = self.activeIcons
 	local index
 	for i, icon in ipairs(activeIcons) do
 		if icon.category == cat then
 			tremove(activeIcons, i)
-			self.iconHeap[icon] = true
+			tinsert(self.iconHeap, icon)
 			icon:Hide()
 			UpdateFrameSize(self)
 			index = i
@@ -156,7 +157,7 @@ local function UpdateIcon(icon, texture, count, duration, expireTime)
 		icon.cooldown:SetCooldown(expireTime-duration, duration)
 	end
 	icon.bigText:SetTextColor(r, g, b)
-	icon.border:SetBackdropBorderColor(r, g, b, 0)
+	icon.border:SetBackdropBorderColor(r, g, b, 1)
 
 	local timer
 	if addon.db.profile.bigTimer then
@@ -176,7 +177,10 @@ local function UpdateIcon(icon, texture, count, duration, expireTime)
 end
 
 local function UpdateDR(self, event, guid, cat, texture, count, duration, expireTime)
-	if guid ~= self.guid or not addon.db.profile.categories[cat] then
+	if not self.enabled or guid ~= self.guid or count <= 0 then return end
+	if self.testMode then
+		if event ~= "ToggleTestMode" then return end
+	elseif not addon.db.profile.categories[cat] then
 		return
 	end
 	local activeIcons = self.activeIcons
@@ -186,7 +190,9 @@ local function UpdateDR(self, event, guid, cat, texture, count, duration, expire
 		end
 	end
 	local previous = #activeIcons
-	icon = tremove(self.iconHeap) or SpawnIcon(self)
+	local icon = tremove(self.iconHeap) or SpawnIcon(self)
+	icon:SetSize(self.iconSize, self.iconSize)
+	icon.border:SetSize(self.iconSize+2, self.iconSize+2)
 	icon.category = cat
 	tinsert(activeIcons, icon)
 	SetAnchor(icon, activeIcons[previous], self.direction, self.spacing)
@@ -199,9 +205,11 @@ local function RefreshAllIcons(self)
 	local activeIcons = self.activeIcons
 	for i, icon in ipairs(activeIcons) do
 		icon:Hide()
-		self.iconHeap[icon] = true
+		tinsert(self.iconHeap, icon)
 	end
 	wipe(activeIcons)
+	UpdateFrameSize(self)
+	if not self.enabled then return self:Hide() end
 	if self.testMode then
 		local count = 1
 		for cat in pairs(addon.CATEGORIES) do
@@ -227,18 +235,18 @@ local function UpdateGUID(self)
 end
 
 local function UpdateStatus(self)
-	local enabled = (addon.active or self.testMode) and self:GetDatabase().enabled
+	local db = (addon.active or self.testMode) and self:GetDatabase()
+	local enabled = db and db.enabled
 	if enabled then
-		if self.enabled then
-			RefreshAllIcons(self)
-		else
+		if not self.enabled then
 			self.enabled = true
 			self:OnEnable()
 		end
+		RefreshAllIcons(self)
 	elseif self.enabled then
-		self.guid, self.enabled = nil, nil, false
+		self.guid, self.enabled = nil, false
 		self:OnDisable()
-		self:Hide()
+		RefreshAllIcons(self)
 	end
 end
 
@@ -248,26 +256,26 @@ local function SetTestMode(self, event, value)
 end
 
 local function OnFrameConfigChanged(self, event, key)
+	if InCombatLockdown() then
+		self.pendingLayout = true
+		return
+	end
+	self.pendingLayout = nil
 	local db = self:GetDatabase()
+	if not db then return UpdateStatus(self) end
 	local anchorPoint, iconSize, direction, spacing = db.anchorPoint, db.iconSize, db.direction, db.spacing
 	self:ClearAllPoints()
 	self:SetPoint(anchorPoint, db.screenAnchor and _G.UIParent or self.anchor, db.relPoint, db.xOffset, db.yOffset)
-	if self.anchorPoint ~= anchorPoint or self.iconSize ~= iconSize or self.direction ~= direction or self.spacing ~= spacing then
-		self.anchorPoint = anchorPoint
-		self.iconSize = iconSize
-		self.direction = direction
-		self.spacing = spacing
-		local activeIcons = self.activeIcons
-		for i, icon in ipairs(activeIcons) do
-			icon:SetWidth(iconSize)
-			icon:SetHeight(iconSize)
-		end
-		RefreshAllIcons(self)
-	end
+	self.anchorPoint = anchorPoint
+	self.iconSize = iconSize
+	self.direction = direction
+	self.spacing = spacing
 	UpdateStatus(self)
 end
 
-local AdiEvent = LibStub('LibAdiEvent-1.0')
+local function ApplyPendingLayout(self)
+	if self.pendingLayout then OnFrameConfigChanged(self) end
+end
 
 function addon:SpawnGenericFrame(anchor, GetDatabase, GetGUID, OnEnable, OnDisable, ...)
 	addon:Debug('Attaching to frame', anchor:GetName())
@@ -287,8 +295,9 @@ function addon:SpawnGenericFrame(anchor, GetDatabase, GetGUID, OnEnable, OnDisab
 	frame:SetWidth(1)
 	frame:SetHeight(1)
 
-	AdiEvent.Embed(frame)
-	frame:SetMessageChannel(addon)
+	frame.testMode = self.testMode
+	addon:EmbedEvents(frame)
+	frame:RegisterEvent('PLAYER_REGEN_ENABLED', ApplyPendingLayout)
 
 	frame:RegisterEvent('UpdateDR', UpdateDR)
 	frame:RegisterEvent('RemoveDR', RemoveDR)
@@ -315,16 +324,15 @@ end
 local guidCheckEvents = {
 	PLAYER_TARGET_CHANGED = '^target$',
 	PLAYER_FOCUS_CHANGED = '^focus$',
-	PLAYER_SELF_CHANGED = '^player$',
+	PLAYER_ENTERING_WORLD = '^player$',
 	ARENA_OPPONENT_UPDATE = '^arena',
-	PARTY_MEMBERS_CHANGED = '^party1$',
-	RAID_ROSTER_UPDATE = '^raid',
+	GROUP_ROSTER_UPDATE = '^party',
 }
 
 local function OnSecureEnable(self)
 	local unit = self:GetUnit()
 	for event, pattern in pairs(guidCheckEvents) do
-		if unit:match(pattern) then
+		if unit:match(pattern) or (event == 'GROUP_ROSTER_UPDATE' and unit:match('^raid')) then
 			self:RegisterEvent(event, 'UpdateGUID')
 		end
 	end
@@ -341,15 +349,16 @@ local function GetSecureGUID(self)
 	return UnitGUID(self:GetUnit())
 end
 
-function addon:SpawnFrame(anchor, secure, GetDatabase)
+function addon:SpawnFrame(anchor, secure, GetDatabase, dynamicLayout)
 	local frame = addon:SpawnGenericFrame(anchor, GetDatabase, GetSecureGUID, OnSecureEnable, OnSecureDisable,
-		'GetUnit', function() return SecureButton_GetModifiedUnit(secure) or "" end
+		'GetUnit', function() return SecureButton_GetModifiedUnit(secure) or secure.unit or "" end
 	)
 	secure:HookScript('OnAttributeChanged', function(_, name)
-		if name == "unit" and addon.active and frame.enabled then
+		if name == "unit" and frame.enabled then
 			frame:OnDisable()
 			frame:OnEnable()
 		end
+		if name == "unit" and dynamicLayout then OnFrameConfigChanged(frame) end
 	end)
 	return frame
 end

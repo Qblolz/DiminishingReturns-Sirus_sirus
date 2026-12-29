@@ -18,15 +18,14 @@ local SharedMedia = LibStub('LibSharedMedia-3.0')
 local options, frameOptions
 
 local function CreateOptions()
-	local drdata = LibStub('DRData-1.0')
 	local categoryGroup = {}
 	local tmp = {}
 	for cat, name in pairs(addon.CATEGORIES) do
 		wipe(tmp)
-		for spellId, spellCat in pairs(drdata:GetSpells()) do
-			if spellCat == cat then
+		for spellId, spellCat in pairs(addon.SPELLS) do
+			if type(spellId) == 'number' and spellCat == cat then
 				local name, _, icon = GetSpellInfo(spellId)
-				if name and not tmp[name] then
+				if name and icon and not tmp[name] then
 					tinsert(tmp, string.format('|T%s:0|t %s', icon, name))
 					tmp[name] = true
 				end
@@ -293,10 +292,9 @@ local function CreateOptions()
 	
 	-- Replace registry function
 	function addon:RegisterFrameConfig(label, getDatabaseCallback)
-		local key = label:gsub('[^%w]', '_')
+		local key = label:gsub("%s", "_")
 		local opts = {
 			name = label,
-			handler = handler,
 			handler = { GetDatabase = getDatabaseCallback },
 		}
 		for k, v in pairs(frameOptionProto) do

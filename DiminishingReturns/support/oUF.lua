@@ -14,7 +14,7 @@ function addon:DeclareOUF(parent, oUF)
 		yOffset = -4,
 	}
 
-	db = addon.db:RegisterNamespace(parent, {profile={
+	local db = addon.db:RegisterNamespace(parent, {profile={
 		target = defaults,
 		focus = defaults,
 	}})

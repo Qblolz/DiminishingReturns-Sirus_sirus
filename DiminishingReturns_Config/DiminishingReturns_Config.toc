@@ -1,7 +1,7 @@
-## Interface: 30300
+## Interface: 50400
 ## Title: Diminishing Returns - configuration UI
 ## Notes: |@Version: 6@|Diminishing returns configuration interface.
-## Author: Adirelle
+## Author: Sirus
 ## Version: v1.2
 ## X-Date: 2010-07-06T12:10:41Z
 ## X-Curse-Packaged-Version: v1.0-beta-12

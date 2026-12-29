@@ -18,6 +18,7 @@ local CLO_AFFILIATION_MINE = COMBATLOG_OBJECT_AFFILIATION_MINE
 local CLO_CONTROL_PLAYER = COMBATLOG_OBJECT_CONTROL_PLAYER
 local CLO_REACTION_FRIENDLY = COMBATLOG_OBJECT_REACTION_FRIENDLY
 local CLO_TYPE_PET_OR_PLAYER = bit.bor(COMBATLOG_OBJECT_TYPE_PET, COMBATLOG_OBJECT_TYPE_PLAYER)
+local friendlyGroup = bit.bor(CLO_AFFILIATION_MINE, COMBATLOG_OBJECT_AFFILIATION_PARTY, COMBATLOG_OBJECT_AFFILIATION_RAID)
 
 local ICONS
 do
@@ -66,9 +67,13 @@ do
 		ICONS.rndroot = 12494 -- Frostbite
 	elseif pClass == "ROGUE" then
 		ICONS.silence = 1330 -- Garrote	
-		ICONS.disarm = 51722 -- Dismantle
-		ICONS.fear = 2094 -- Blind
-		ICONS.ctrlstun = 408 -- Kidney Shot
+		ICONS.fear = 2094
+		ICONS.ctrlstun = 408
+	elseif pClass == "MONK" then
+		ICONS.ctrlstun = 119381
+		ICONS.disorient = 115078
+		ICONS.disarm = 117368
+		ICONS.silence = 116705
 	elseif pClass == "WARRIOR" then
 		ICONS.silence = 18498 -- Gag Order (Warrior talent)	
 		ICONS.fear = 5246 -- Intimidating Shout
@@ -79,7 +84,11 @@ do
 end
 addon.ICONS = ICONS
 
-local SPELLS = {}
+local SPELLS = {
+	[115078] = "disorient", [119392] = "ctrlstun", [119381] = "ctrlstun", [120086] = "ctrlstun",
+	[116709] = "silence", [137460] = "silence", [117368] = "disarm", [137461] = "disarm",
+	[123407] = "ctrlroot",
+}
 for id, category in pairs(DRData:GetSpells()) do
 	if CATEGORIES[category] then
 		SPELLS[id] = category
@@ -90,13 +99,13 @@ addon.SPELLS = SPELLS
 local spellsResolved = false
 do
 	local function ResolveSpells()
-		addon:UnregisterEvent('PLAYER_LOGIN', ResolveSpells)
-		ResolveSpells = nil
+		if spellsResolved then return end
+		local names = {}
 		for id, category in pairs(SPELLS) do
 			if type(id) == "number" then
 				local name = GetSpellInfo(id)
 				if name then
-					SPELLS[name] = category
+					names[name] = category
 				--[===[@debug@
 				else
 					addon:Debug('Unknown spell', id, 'for', category)
@@ -104,9 +113,10 @@ do
 				end
 			end
 		end
+		for name, category in pairs(names) do SPELLS[name] = category end
 		for cat, icon in pairs(ICONS) do
 			if type(icon) == "number" then
-				ICONS[cat] = select(3, GetSpellInfo(icon))
+				ICONS[cat] = select(3, GetSpellInfo(icon)) or [[Interface\Icons\INV_Misc_QuestionMark]]
 			end
 		end
 		spellsResolved = true
@@ -120,15 +130,13 @@ end
 
 local new, del
 do
-	local heap = setmetatable({},{__mode='k'})
+	local heap = {}
 	function new()
-		local t = tremove(heap) or {}
-		heap[t] = nil
-		return t
+		return tremove(heap) or {}
 	end
 	function del(t)
 		wipe(t)
-		heap[t] = true
+		tinsert(heap, t)
 	end
 end
 
@@ -160,7 +168,8 @@ local function RemoveAllDR(guid)
 	end
 end
 
-local function ParseCLEU(self, _, timestamp, event, _, srcName, srcFlags, guid, name, flags, spellId, spell)	
+local function ParseCLEU(self, _, timestamp, event, _, _, _, srcFlags, _, guid, name, flags, _, spellId, spell, _, auraType)
+	if not guid or guid == "" then return end
 	-- Always process UNIT_DIED if we have information about the unit
 	if event == 'UNIT_DIED' then
 		if runningDR[guid] then
@@ -170,12 +179,11 @@ local function ParseCLEU(self, _, timestamp, event, _, srcName, srcFlags, guid, 
 	end
 	-- Дружественные цели пропускаются, кроме группы и уже отслеживаемых.
 	-- Контроль над разумом делает цель дружественной, и без исключения снимается DR превращения.
-	if band(flags, CLO_REACTION_FRIENDLY) ~= 0 then
-		local mine = band(srcFlags or 0, CLO_AFFILIATION_MINE) ~= 0
-		local tracked = runningDR[guid]
-		if not mine and not tracked and not(UnitName("player") == name) and not(UnitName("party1") == name) and not(UnitName("party2") == name) and not(UnitName("party3") == name) and not(UnitName("party4") == name) and not(UnitName("party5") == name) then
-			return
-		end
+	if not flags or auraType == "BUFF" then return end
+	srcFlags = srcFlags or 0
+	if band(flags, CLO_REACTION_FRIENDLY) ~= 0 and band(flags, friendlyGroup) == 0
+		and band(srcFlags, CLO_AFFILIATION_MINE) == 0 and not runningDR[guid] then
+		return
 	end
 	-- Ignore any spell or event we are not interested with
 	local increase, category = CL_EVENTS[event], SPELLS[spellId] or SPELLS[spell]
@@ -196,14 +204,19 @@ local function ParseCLEU(self, _, timestamp, event, _, srcName, srcFlags, guid, 
 	end
 	local dr = targetDR[category]
 	local now = GetTime()
+	if dr and now >= dr.expireTime then
+		dr.count = 0
+		addon:TriggerMessage('RemoveDR', guid, category)
+	end
 	if not dr then
 		dr = new()
 		dr.texture = ICONS[category]
 		dr.count = 0
 		targetDR[category] = dr
 	end
-	dr.count = dr.count + increase
+	dr.count = math.min(3, dr.count + increase)
 	local duration = prefs.resetDelay
+	dr.duration = duration
 	dr.expireTime = now + duration
 	if dr.count > 0 then
 		assert(type(duration) == "number")
@@ -244,9 +257,8 @@ timerFrame:SetScript('OnUpdate', function(self, elapsed)
 	end
 	if hasReset and addon.db.profile.soundAtReset then
 		local key = addon.db.profile.resetSound
-		local media = SharedMedia:Fetch('sound', media)
-		addon:Debug('PlaySound', key, media)
-		PlaySound(media)
+		local media = SharedMedia:Fetch('sound', key)
+		if media and key ~= "None" then PlaySoundFile(media) end
 	end
 end)
 
@@ -254,7 +266,7 @@ local function IterFunc(targetDR, cat)
 	local dr
 	cat, dr = next(targetDR, cat)
 	if cat then
-		return cat, dr.texture, dr.count, addon.db.profile.resetDelay, dr.expireTime
+		return cat, dr.texture, dr.count, dr.duration, dr.expireTime
 	end
 end
 
@@ -270,12 +282,12 @@ end
 
 function addon:CheckActivation(event)
 	local activate = false
-	if spellsResolved then
+	if spellsResolved and addon.db then
 		if addon.db.profile.pveMode then
 			activate = not IsResting()
 		else
 			local _, instanceType = IsInInstance()
-			activate = (instanceType ~= "raid" and instanceType ~= "party") and UnitIsPVP('player')
+			activate = instanceType == "arena" or instanceType == "pvp" or (instanceType ~= "raid" and instanceType ~= "party" and UnitIsPVP('player'))
 		end
 	end
 	if activate then

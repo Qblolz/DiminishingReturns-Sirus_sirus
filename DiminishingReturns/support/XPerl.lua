@@ -26,7 +26,8 @@ addon:RegisterAddonSupport('XPerl', function()
 
       local function RegisterFrame(unit)
 		local function GetDatabase() return db.profile[unit], db end
-		addon:RegisterFrameConfig('XPerl: '..addon.L[unit], GetDatabase)
+		local label = unit == 'player' and PLAYER or addon.L[unit]
+		addon:RegisterFrameConfig('XPerl: '..label, GetDatabase)
 		return addon:RegisterFrame('XPerl_'..ucfirst(unit), function(frame)
 			  return addon:SpawnFrame(frame, frame, GetDatabase)
 		end)
@@ -37,7 +38,7 @@ addon:RegisterAddonSupport('XPerl', function()
       local gotFocus  = RegisterFrame('focus')
       local gotPlayer = RegisterFrame('player')
 
-      if not gotTarget or not gotFocus or not gotPlayer then
+	if (not gotTarget or not gotFocus or not gotPlayer) and type(XPerl_SecureUnitButton_OnLoad) == 'function' then
             hooksecurefunc('XPerl_SecureUnitButton_OnLoad', addon.CheckFrame)
       end
 end)

@@ -1,4 +1,4 @@
-## Interface: 30300
+## Interface: 50400
 ## X-Curse-Packaged-Version: v1.0-beta-12
 ## X-Curse-Project-Name: DiminishingReturns
 ## X-Curse-Project-ID: diminishingreturns
@@ -9,7 +9,7 @@
 ## Notes: |@Version: 6@|Attach diminishing return icons to unit frames.
 ## Notes-zhCN: |@Version: 6@|在单位框体附着递减规则图标。
 ## Notes-zhTW: |@Version: 6@|在單位框體附著遞減規則圖示。
-## Author: Adirelle
+## Author: Sirus
 ## Version: v1.13
 ## X-Date: 2010-07-06T12:10:41Z
 
