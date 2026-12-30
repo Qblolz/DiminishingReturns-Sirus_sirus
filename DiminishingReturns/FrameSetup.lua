@@ -36,9 +36,8 @@ end
 
 function addon:RegisterFrame(name, callback)
 	frameCallbacks[name] = callback
-	if not addon.CheckFrame(_G[name]) then
-		addon:Debug('Registered callback for frame', name)
-	end
+	if addon.CheckFrame(_G[name]) then return true end
+	addon:Debug('Registered callback for frame', name)
 end
 
 hooksecurefunc('RegisterUnitWatch', addon.CheckFrame)
@@ -69,7 +68,7 @@ local function CanBeLoaded(name)
 end
 
 local function CheckAddonSupport()
-	if not addonSupportInitialized then return end
+	if not addonSupportInitialized or InCombatLockdown() then return end
 	for name, callback in pairs(addonCallbacks) do
 		if IsLoaded(name) then
 			addon:Debug('Calling addon support for', name)
@@ -78,7 +77,8 @@ local function CheckAddonSupport()
 			if success then
 				supportState[name] = '|cff00ff00'..L["active"]..'|r'
 			else
-				supportState[name] = '|cffff0000'..L["error: "]..reason..'|r'
+				supportState[name] = '|cffff0000'..L["error: "]..tostring(reason)..'|r'
+				geterrorhandler()(reason)
 			end
 		end
 	end
@@ -89,11 +89,11 @@ function addon:RegisterAddonSupport(name, callback)
 		local loadable, reason = CanBeLoaded(name)
 		--print(name,reason, loadable)
 		if not loadable then
-			self:Debug('Not registering addon support for', name, ':', _G["ADDON_"..reason], '['..reason..']')
+			reason = reason or "MISSING"
 			if reason == 'MISSING' then
 				supportState[name] = '|cffbbbbbbnot installed|r'
 			else
-				supportState[name] = '|cffff0000cannot be loaded: '.._G["ADDON_"..reason]..'|r'
+				supportState[name] = '|cffff0000cannot be loaded: '..(_G["ADDON_"..reason] or reason)..'|r'
 			end
 			return
 		end
@@ -109,10 +109,12 @@ end
 function addon:LoadAddonSupport()
 	addonSupportInitialized = true
 	CheckAddonSupport()
-	if addonCallbacks.framexml then
+	if addonCallbacks.FrameXML then
 		addon:RegisterEvent('PLAYER_LOGIN', CheckAddonSupport)
+		addon:RegisterEvent('PLAYER_ENTERING_WORLD', CheckAddonSupport)
 	end
 	addon:RegisterEvent('ADDON_LOADED', CheckAddonSupport)
+	addon:RegisterEvent('PLAYER_REGEN_ENABLED', CheckAddonSupport)
 end
 
 SLASH_DRSTATUS1 = "/drstatus"

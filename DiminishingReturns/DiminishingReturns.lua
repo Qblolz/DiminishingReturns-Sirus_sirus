@@ -2,8 +2,23 @@
 
 DiminishingReturns = CreateFrame("Frame")
 local addon = DiminishingReturns
-LibStub('LibAdiEvent-1.0').Embed(addon)
-addon:SetMessageChannel(addon)
+local messages = {
+	UpdateDR = true, RemoveDR = true, EnableDR = true, DisableDR = true,
+	SetTestMode = true, OnConfigChanged = true, OnFrameConfigChanged = true, OnProfileChanged = true,
+}
+local function HandleGameEvent(method)
+	return function(frame, event)
+		if not messages[event] then return method(frame, event) end
+	end
+end
+
+function addon:EmbedEvents(frame)
+	LibStub('LibAdiEvent-1.0').Embed(frame)
+	frame.__RegisterEvent = HandleGameEvent(frame.__RegisterEvent)
+	frame.__UnregisterEvent = HandleGameEvent(frame.__UnregisterEvent)
+	frame:SetMessageChannel(self)
+end
+addon:EmbedEvents(addon)
 
 -- Debugging code
 if tekDebug then
@@ -21,12 +36,12 @@ local DEFAULT_CONFIG = {
 	soundAtReset = false,
 	resetSound = LibStub('LibSharedMedia-3.0'):GetDefault('sound'),
 	bigTimer = false,
-	pveMode = false,
 }
 addon.DEFAULT_CONFIG = DEFAULT_CONFIG
 
-function addon:OnProfileChanged(self, ...)
-	addon:TriggerMessage('OnProfileChanged')
+function addon:OnProfileChanged()
+	self:CheckActivation()
+	self:TriggerMessage('OnProfileChanged')
 end
 
 local function OnLoad(self, event, name, ...)
