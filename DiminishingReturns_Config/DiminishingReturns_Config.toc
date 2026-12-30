@@ -1,6 +1,7 @@
 ## Interface: 50400
+## X-SIRUS-VERSION: 1
 ## Title: Diminishing Returns - configuration UI
-## Notes: |@Version: 6@|Diminishing returns configuration interface.
+## Notes: Diminishing returns configuration interface.
 ## Author: Sirus
 ## Version: v1.2
 ## X-Date: 2010-07-06T12:10:41Z
