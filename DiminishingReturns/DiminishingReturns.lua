@@ -1,32 +1,55 @@
+--[[
+Diminishing Returns - Attach diminishing return icons to unit frames.
+Copyright 2009-2012 Adirelle (adirelle@gmail.com)
+All rights reserved.
+--]]
+
+local addonName, ns = ...
+
 -- Addon creation and initialization
 
-DiminishingReturns = CreateFrame("Frame")
-local addon = DiminishingReturns
-local messages = {
-	UpdateDR = true, RemoveDR = true, EnableDR = true, DisableDR = true,
-	SetTestMode = true, OnConfigChanged = true, OnFrameConfigChanged = true, OnProfileChanged = true,
-}
-local function HandleGameEvent(method)
-	return function(frame, event)
-		if not messages[event] then return method(frame, event) end
-	end
-end
+local addon = CreateFrame("Frame", addonName)
 
-function addon:EmbedEvents(frame)
-	LibStub('LibAdiEvent-1.0').Embed(frame)
-	frame.__RegisterEvent = HandleGameEvent(frame.__RegisterEvent)
-	frame.__UnregisterEvent = HandleGameEvent(frame.__UnregisterEvent)
-	frame:SetMessageChannel(self)
-end
-addon:EmbedEvents(addon)
+--<GLOBALS
+local _G = _G
+local CreateFrame = _G.CreateFrame
+local IsLoggedIn = _G.IsLoggedIn
+local SlashCmdList = _G.SlashCmdList
+--GLOBALS>
 
 -- Debugging code
-if tekDebug then
-	local frame = tekDebug:GetFrame("DiminishingReturns")
-	function addon:Debug(...) frame:AddMessage(strjoin(" ", tostringall(...))) end
+if AdiDebug then
+	addon.Debug = AdiDebug:GetSink("DiminishingReturns")
 else
 	function addon.Debug() end
 end
+
+do
+	local mixins = { Debug = addon.Debug }
+
+	-- Events
+	local __RegisterEvent = addon.RegisterEvent
+	local __UnregisterEvent = addon.UnregisterEvent
+
+	local dispatcher = LibStub('CallbackHandler-1.0'):New(mixins, "RegisterEvent", "UnregisterEvent", "UnregisterEvents")
+
+	function dispatcher:OnUsed(_, event) return __RegisterEvent(addon, event) end
+	function dispatcher:OnUnused(_, event) return  __UnregisterEvent(addon, event) end
+	addon:SetScript('OnEvent', dispatcher.Fire)
+
+	-- Messages
+	local messagging = LibStub('CallbackHandler-1.0'):New(mixins, "RegisterMessage", "UnregisterMessage", "UnregisterAllMessages")
+	mixins.SendMessage = messagging.Fire
+
+	-- Embedding event dispatcher and messaging
+	function addon:EmbedEventDispatcher(target)
+		for name, methods in pairs(mixins) do
+			target[name] = methods
+		end
+	end
+end
+
+addon:EmbedEventDispatcher(addon)
 
 local DEFAULT_CONFIG = {
 	learnCategories = true,
@@ -36,25 +59,62 @@ local DEFAULT_CONFIG = {
 	soundAtReset = false,
 	resetSound = LibStub('LibSharedMedia-3.0'):GetDefault('sound'),
 	bigTimer = false,
+	immunityOnly = false,
+	pveMode = false,
+	icons = {},
+	-- Per-unit category overrides. A missing entry means "use the global
+	-- profile.categories set"; icons stay global.
+	unitCategories = {},
+	-- The Sirus build tracks the player's own fear/disorient/stun DR; show
+	-- friendly units by default so those icons are actually visible.
+	friendly = true,
 }
 addon.DEFAULT_CONFIG = DEFAULT_CONFIG
 
-function addon:OnProfileChanged()
-	self:CheckActivation()
-	self:TriggerMessage('OnProfileChanged')
+addon.UNIT_GROUPS = { "player", "target", "focus", "party", "arena" }
+
+function addon:GetUnitCategories(unitGroup)
+	local profile = self.db and self.db.profile
+	if not profile then return {} end
+	local custom = unitGroup and profile.unitCategories and profile.unitCategories[unitGroup]
+	if custom then
+		return custom
+	end
+	return profile.categories
 end
 
-local function OnLoad(self, event, name, ...)
-	if name:lower() ~= "diminishingreturns" then return end
-	self:UnregisterEvent('ADDON_LOADED', OnLoad)
-	OnLoad = nil
-	
-	local db = LibStub('AceDB-3.0'):New("DiminishingReturnsDB", {profile=DEFAULT_CONFIG})
+function addon:HasCustomUnitCategories(unitGroup)
+	local profile = self.db and self.db.profile
+	return profile and profile.unitCategories and profile.unitCategories[unitGroup] ~= nil or false
+end
+
+function addon:SetUnitCategories(unitGroup, categories, silent)
+	local profile = self.db and self.db.profile
+	if not profile or not unitGroup then return end
+	profile.unitCategories = profile.unitCategories or {}
+	profile.unitCategories[unitGroup] = categories
+	if not silent then
+		self:SendMessage('OnFrameConfigChanged')
+	end
+end
+
+function addon:OnProfileChanged(self, ...)
+	addon:SendMessage('OnProfileChanged')
+end
+
+function addon:ADDON_LOADED(event, name, ...)
+	if name ~= addonName then return end
+
+	-- Future events will only call CheckAddonSupport
+	self.ADDON_LOADED = self.CheckAddonSupport
+
+	-- Initialize the database
+	local db = LibStub('AceDB-3.0'):New("DiminishingReturnsDB", { profile = DEFAULT_CONFIG })
 	db.RegisterCallback(self, 'OnProfileChanged')
 	db.RegisterCallback(self, 'OnProfileCopied', 'OnProfileChanged')
 	db.RegisterCallback(self, 'OnProfileReset', 'OnProfileChanged')
 	self.db = db
-	
+
 	-- Optional LibDualSpec-1.0 support
 	local LibDualSpec = LibStub('LibDualSpec-1.0', true)
 	if LibDualSpec then
@@ -62,21 +122,36 @@ local function OnLoad(self, event, name, ...)
 		LibDualSpec:EnhanceDatabase(db, "Diminishing Returns")
 	end
 
-	addon:LoadAddonSupport()
+	-- Propagate settings
+	self:SendMessage('OnProfileChanged')
+
+	self:RegisterEvent('SPELLS_CHANGED', 'ResolveSpells')
 
 	if IsLoggedIn() then
+		self:PLAYER_LOGIN()
+	else
+		self:RegisterEvent('PLAYER_LOGIN')
+	end
+end
+addon:RegisterEvent('ADDON_LOADED')
+
+function addon:PLAYER_LOGIN()
+	self:CheckAddonSupport()
+	if not self:ResolveSpells() then
 		self:CheckActivation('OnLoad')
 	end
 end
 
-addon:RegisterEvent('ADDON_LOADED', OnLoad)
-
 -- Test mode
 function addon:SetTestMode(mode)
 	self.testMode = mode
-	addon:TriggerMessage('SetTestMode', self.testMode)
+	self:SendMessage('SetTestMode', self.testMode)
+	if mode then
+		self:SpawnTestDR()
+	end
 end
 
+-- GLOBALS: SLASH_DRTEST1
 SLASH_DRTEST1 = "/drtest"
 SlashCmdList.DRTEST = function()
 	addon:SetTestMode(not addon.testMode)

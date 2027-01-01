@@ -4,7 +4,7 @@ local AceGUI = LibStub("AceGUI-3.0")
 -- Lua APIs
 local min, max, floor = math.min, math.max, math.floor
 local select, pairs, ipairs, type, tostring = select, pairs, ipairs, type, tostring
-local tsort = table.sort
+local tsort, tonumber = table.sort, tonumber
 
 -- WoW APIs
 local PlaySound = PlaySound
@@ -39,7 +39,7 @@ end
 
 do
 	local widgetType = "Dropdown-Pullout"
-	local widgetVersion = 1003
+	local widgetVersion = 3
 
 	--[[ Static data ]]--
 
@@ -356,7 +356,7 @@ end
 
 do
 	local widgetType = "Dropdown"
-	local widgetVersion = 1035
+	local widgetVersion = 34
 
 	--[[ Static data ]]--
 
@@ -465,7 +465,6 @@ do
 		self:SetWidth(200)
 		self:SetLabel()
 		self:SetPulloutWidth(nil)
-		self.list = {}
 	end
 
 	-- exported, AceGUI callback
@@ -536,7 +535,9 @@ do
 
 	-- exported
 	local function SetValue(self, value)
-		self:SetText(self.list[value] or "")
+		if self.list then
+			self:SetText(self.list[value] or "")
+		end
 		self.value = value
 	end
 
@@ -599,21 +600,47 @@ do
 			return tostring(x) < tostring(y)
 		end
 	end
-	local function SetList(self, list, order, itemType)
-		self.list = list or {}
+
+	-- these were added by ElvUI
+	local sortStr1, sortStr2 = "%((%d+)%)", "%[(%d+)]"
+	local sortValue = function(a,b)
+		if a and b and (a[2] and b[2]) then
+			local a2 = tonumber(a[2]:match(sortStr1) or a[2]:match(sortStr2))
+			local b2 = tonumber(b[2]:match(sortStr1) or b[2]:match(sortStr2))
+			if a2 and b2 and (a2 ~= b2) then
+				return a2 < b2 -- try to sort by the number inside of brackets if we can
+			end
+			return a[2] < b[2]
+		end
+	end
+
+	local function SetList(self, list, order, itemType, sortByValue)
+		self.list = list
 		self.pullout:Clear()
 		self.hasClose = nil
 		if not list then return end
 
 		if type(order) ~= "table" then
-			for v in pairs(list) do
-				sortlist[#sortlist + 1] = v
-			end
-			tsort(sortlist, sortTbl)
+			if sortByValue then -- added by ElvUI
+				for k, v in pairs(list) do
+					sortlist[#sortlist + 1] = {k,v}
+				end
+				tsort(sortlist, sortValue)
 
-			for i, key in ipairs(sortlist) do
-				AddListItem(self, key, list[key], itemType)
-				sortlist[i] = nil
+				for i, sortedList in ipairs(sortlist) do
+					AddListItem(self, sortedList[1], sortedList[2], itemType)
+					sortlist[i] = nil
+				end
+			else -- this is the default way (unchanged by ElvUI)
+				for v in pairs(list) do
+					sortlist[#sortlist + 1] = v
+				end
+				tsort(sortlist, sortTbl)
+
+				for i, key in ipairs(sortlist) do
+					AddListItem(self, key, list[key], itemType)
+					sortlist[i] = nil
+				end
 			end
 		else
 			for i, key in ipairs(order) do
@@ -628,8 +655,10 @@ do
 
 	-- exported
 	local function AddItem(self, value, text, itemType)
-		self.list[value] = text
-		AddListItem(self, value, text, itemType)
+		if self.list then
+			self.list[value] = text
+			AddListItem(self, value, text, itemType)
+		end
 	end
 
 	-- exported

@@ -1,13 +1,13 @@
 --- AceConfigDialog-3.0 generates AceGUI-3.0 based windows based on option tables.
 -- @class file
 -- @name AceConfigDialog-3.0
--- @release $Id$
+-- @release $Id: AceConfigDialog-3.0.lua 1225 2019-08-06 13:37:52Z nevcairiel $
 
 local LibStub = LibStub
 local gui = LibStub("AceGUI-3.0")
 local reg = LibStub("AceConfigRegistry-3.0")
 
-local MAJOR, MINOR = "AceConfigDialog-3.0", 1080
+local MAJOR, MINOR = "AceConfigDialog-3.0", 78
 local AceConfigDialog, oldminor = LibStub:NewLibrary(MAJOR, MINOR)
 
 if not AceConfigDialog then return end
@@ -18,13 +18,13 @@ AceConfigDialog.frame = AceConfigDialog.frame or CreateFrame("Frame")
 
 AceConfigDialog.frame.apps = AceConfigDialog.frame.apps or {}
 AceConfigDialog.frame.closing = AceConfigDialog.frame.closing or {}
-AceConfigDialog.frame.panels = AceConfigDialog.frame.panels or {}
+AceConfigDialog.frame.closeAllOverride = AceConfigDialog.frame.closeAllOverride or {}
 
 -- Lua APIs
-local tconcat, tinsert, tsort, tremove, wipe = table.concat, table.insert, table.sort, table.remove, table.wipe
+local tconcat, tinsert, tsort, tremove = table.concat, table.insert, table.sort, table.remove
 local strmatch, format = string.match, string.format
 local assert, loadstring, error = assert, loadstring, error
-local pairs, next, select, type, unpack, ipairs = pairs, next, select, type, unpack, ipairs
+local pairs, next, select, type, unpack, wipe = pairs, next, select, type, unpack, wipe
 local rawset, tostring, tonumber = rawset, tostring, tonumber
 local math_min, math_max, math_floor = math.min, math.max, math.floor
 
@@ -32,7 +32,7 @@ local math_min, math_max, math_floor = math.min, math.max, math.floor
 -- List them here for Mikk's FindGlobals script
 -- GLOBALS: NORMAL_FONT_COLOR, GameTooltip, StaticPopupDialogs, ACCEPT, CANCEL, StaticPopup_Show
 -- GLOBALS: PlaySound, GameFontHighlight, GameFontHighlightSmall, GameFontHighlightLarge
--- GLOBALS: UISpecialFrames, InterfaceOptions_AddCategory, geterrorhandler
+-- GLOBALS: CloseSpecialWindows, InterfaceOptions_AddCategory, geterrorhandler
 
 local emptyTbl = {}
 
@@ -50,17 +50,17 @@ local function CreateDispatcher(argCount)
 		local xpcall, eh = ...
 		local method, ARGS
 		local function call() return method(ARGS) end
-
+	
 		local function dispatch(func, ...)
 			 method = func
 			 if not method then return end
 			 ARGS = ...
 			 return xpcall(call, eh)
 		end
-
+	
 		return dispatch
 	]]
-
+	
 	local ARGS = {}
 	for i = 1, argCount do ARGS[i] = "arg"..i end
 	code = code:gsub("ARGS", tconcat(ARGS, ", "))
@@ -75,7 +75,7 @@ end})
 Dispatchers[0] = function(func)
 	return xpcall(func, errorhandler)
 end
-
+ 
 local function safecall(func, ...)
 	return Dispatchers[select("#", ...)](func, ...)
 end
@@ -539,14 +539,14 @@ local function OptionOnMouseOver(widget, event)
 	local desc = GetOptionsMemberValue("desc", opt, options, path, appName)
 	local usage = GetOptionsMemberValue("usage", opt, options, path, appName)
 	local descStyle = opt.descStyle
-
+	
 	if descStyle and descStyle ~= "tooltip" then return end
-
+	
 	GameTooltip:SetText(name, 1, .82, 0, 1)
-
+	
 	if opt.type == "multiselect" then
 		GameTooltip:AddLine(user.text,0.5, 0.5, 0.8, 1)
-	end
+	end	
 	if type(desc) == "string" then
 		GameTooltip:AddLine(desc, 1, 1, 1, 1)
 	end
@@ -580,7 +580,6 @@ local function confirmPopup(appName, rootframe, basepath, info, message, func, .
 	t.text = message
 	t.button1 = ACCEPT
 	t.button2 = CANCEL
-	t.preferredIndex = STATICPOPUP_NUMDIALOGS
 	local dialog, oldstrata
 	t.OnAccept = function()
 		safecall(func, unpack(t))
@@ -605,31 +604,6 @@ local function confirmPopup(appName, rootframe, basepath, info, message, func, .
 	t.hideOnEscape = 1
 
 	dialog = StaticPopup_Show("ACECONFIGDIALOG30_CONFIRM_DIALOG")
-	if dialog then
-		oldstrata = dialog:GetFrameStrata()
-		dialog:SetFrameStrata("TOOLTIP")
-	end
-end
-
-local function validationErrorPopup(message)
-	if not StaticPopupDialogs["ACECONFIGDIALOG30_VALIDATION_ERROR_DIALOG"] then
-		StaticPopupDialogs["ACECONFIGDIALOG30_VALIDATION_ERROR_DIALOG"] = {}
-	end
-	local t = StaticPopupDialogs["ACECONFIGDIALOG30_VALIDATION_ERROR_DIALOG"]
-	t.text = message
-	t.button1 = OKAY
-	t.preferredIndex = STATICPOPUP_NUMDIALOGS
-	local dialog, oldstrata
-	t.OnAccept = function()
-		if dialog and oldstrata then
-			dialog:SetFrameStrata(oldstrata)
-		end
-	end
-	t.timeout = 0
-	t.whileDead = 1
-	t.hideOnEscape = 1
-
-	dialog = StaticPopup_Show("ACECONFIGDIALOG30_VALIDATION_ERROR_DIALOG")
 	if dialog then
 		oldstrata = dialog:GetFrameStrata()
 		dialog:SetFrameStrata("TOOLTIP")
@@ -886,7 +860,7 @@ end
 
 local function MultiControlOnClosed(widget, event, ...)
 	local user = widget:GetUserDataTable()
-	if user.valuechanged and not widget:IsReleasing() then
+	if user.valuechanged then
 		local iscustom = user.rootframe:GetUserData("iscustom")
 		local basepath = user.rootframe:GetUserData("basepath") or emptyTbl
 		if iscustom then
@@ -897,31 +871,10 @@ local function MultiControlOnClosed(widget, event, ...)
 	end
 end
 
-local escapeFrame = AceConfigDialog.escapeFrame
-if not escapeFrame then
-	escapeFrame = CreateFrame("Frame", "AceConfigDialog30Escape", UIParent)
-	escapeFrame:Hide()
-	AceConfigDialog.escapeFrame = escapeFrame
-	tinsert(UISpecialFrames, escapeFrame:GetName())
-end
-escapeFrame:SetScript("OnHide", function(frame)
-	if not frame:IsShown() and next(AceConfigDialog.OpenFrames) then
-		AceConfigDialog:CloseAll()
-	end
-end)
-if next(AceConfigDialog.OpenFrames) then escapeFrame:Show() end
-
 local function FrameOnClose(widget, event)
 	local appName = widget:GetUserData("appName")
 	AceConfigDialog.OpenFrames[appName] = nil
-	if not next(AceConfigDialog.OpenFrames) then escapeFrame:Hide() end
 	gui:Release(widget)
-end
-
-for appName, widget in pairs(AceConfigDialog.OpenFrames) do
-	if widget:GetUserData("appName") == appName then
-		widget:SetCallback("OnClose", FrameOnClose)
-	end
 end
 
 local function CheckOptionHidden(option, options, path, appName)
@@ -1207,7 +1160,7 @@ local function FeedOptions(appName, options,container,rootframe,path,group,inlin
 					local image = GetOptionsMemberValue("image", v, options, path, appName)
 					local imageCoords = GetOptionsMemberValue("imageCoords", v, options, path, appName)
 
-					if type(image) == "string" then
+					if type(image) == "string" or type(image) == "number" then
 						if type(imageCoords) == "table" then
 							control:SetImage(image, unpack(imageCoords))
 						else
@@ -1360,7 +1313,7 @@ local function FeedOptions(appName, options,container,rootframe,path,group,inlin
 							elseif width == "half" then
 								check:SetWidth(width_multiplier / 2)
 							elseif (type(width) == "number") then
-								check:SetWidth(width_multiplier * width)
+								control:SetWidth(width_multiplier * width)
 							elseif width == "full" then
 								check.width = "fill"
 							else
@@ -1409,7 +1362,7 @@ local function FeedOptions(appName, options,container,rootframe,path,group,inlin
 
 					local imageCoords = GetOptionsMemberValue("imageCoords",v, options, path, appName)
 					local image, width, height = GetOptionsMemberValue("image",v, options, path, appName)
-
+					
 					if type(image) == "string" then
 						if not width then
 							width = GetOptionsMemberValue("imageWidth",v, options, path, appName)
@@ -1483,7 +1436,7 @@ local function TreeOnButtonEnter(widget, event, uniquevalue, button)
 	local option = user.option
 	local path = user.path
 	local appName = user.appName
-
+	
 	local feedpath = new()
 	for i = 1, #path do
 		feedpath[i] = path[i]
@@ -1498,7 +1451,7 @@ local function TreeOnButtonEnter(widget, event, uniquevalue, button)
 
 	local name = GetOptionsMemberValue("name", group, options, feedpath, appName)
 	local desc = GetOptionsMemberValue("desc", group, options, feedpath, appName)
-
+	
 	GameTooltip:SetOwner(button, "ANCHOR_NONE")
 	if widget.type == "TabGroup" then
 		GameTooltip:SetPoint("BOTTOM",button,"TOP")
@@ -1507,11 +1460,11 @@ local function TreeOnButtonEnter(widget, event, uniquevalue, button)
 	end
 
 	GameTooltip:SetText(name, 1, .82, 0, 1)
-
+	
 	if type(desc) == "string" then
 		GameTooltip:AddLine(desc, 1, 1, 1, 1)
 	end
-
+	
 	GameTooltip:Show()
 end
 
@@ -1745,25 +1698,36 @@ function AceConfigDialog:FeedGroup(appName,options,container,rootframe,path, isR
 	end
 end
 
+local old_CloseSpecialWindows
+
+
 local function RefreshOnUpdate(this)
-	this:SetScript("OnUpdate", nil)
-	local closing, panels, apps = copy(this.closing), copy(this.panels), copy(this.apps)
-	for appName in pairs(closing) do
-		if this.closing[appName] then
-			this.closing[appName] = nil
-			local window = AceConfigDialog.OpenFrames[appName]
-			if window then window:Hide() end
+	for appName in pairs(this.closing) do
+		if AceConfigDialog.OpenFrames[appName] then
+			AceConfigDialog.OpenFrames[appName]:Hide()
 		end
+		if AceConfigDialog.BlizOptions and AceConfigDialog.BlizOptions[appName] then
+			for key, widget in pairs(AceConfigDialog.BlizOptions[appName]) do
+				if not widget:IsVisible() then
+					widget:ReleaseChildren()
+				end
+			end
+		end
+		this.closing[appName] = nil
 	end
 
-	for widget in pairs(panels) do
-		this.panels[widget] = nil
-		if not widget:IsVisible() then widget:ReleaseChildren() end
+	if this.closeAll then
+		for k, v in pairs(AceConfigDialog.OpenFrames) do
+			if not this.closeAllOverride[k] then
+				v:Hide()
+			end
+		end
+		this.closeAll = nil
+		wipe(this.closeAllOverride)
 	end
 
-	for appName in pairs(apps) do
-		this.apps[appName] = nil
-		if AceConfigDialog.OpenFrames[appName] and not this.closing[appName] then
+	for appName in pairs(this.apps) do
+		if AceConfigDialog.OpenFrames[appName] then
 			local user = AceConfigDialog.OpenFrames[appName]:GetUserDataTable()
 			AceConfigDialog:Open(appName, unpack(user.basepath or emptyTbl))
 		end
@@ -1775,34 +1739,21 @@ local function RefreshOnUpdate(this)
 				end
 			end
 		end
+		this.apps[appName] = nil
 	end
-	del(closing)
-	del(panels)
-	del(apps)
+	this:SetScript("OnUpdate", nil)
 end
 
 -- Upgrade the OnUpdate script as well, if needed.
-do
-	local frame = AceConfigDialog.frame
-	if frame.closeAll then
-		for appName in pairs(AceConfigDialog.OpenFrames) do
-			if not (frame.closeAllOverride and frame.closeAllOverride[appName]) then
-				frame.closing[appName] = true
-			end
-		end
-		frame.closeAll = nil
-	end
-	local handler = frame.GetScript
-	if handler(frame, "OnUpdate") then frame:SetScript("OnUpdate", RefreshOnUpdate) end
+if AceConfigDialog.frame:GetScript("OnUpdate") then
+	AceConfigDialog.frame:SetScript("OnUpdate", RefreshOnUpdate)
 end
 
 --- Close all open options windows
 function AceConfigDialog:CloseAll()
+	AceConfigDialog.frame.closeAll = true
+	AceConfigDialog.frame:SetScript("OnUpdate", RefreshOnUpdate)
 	if next(self.OpenFrames) then
-		for appName in pairs(self.OpenFrames) do
-			self.frame.closing[appName] = true
-		end
-		self.frame:SetScript("OnUpdate", RefreshOnUpdate)
 		return true
 	end
 end
@@ -1845,6 +1796,13 @@ end
 -- @param container An optional container frame to feed the options into
 -- @param ... The path to open after creating the options window (see `:SelectGroup` for details)
 function AceConfigDialog:Open(appName, container, ...)
+	if not old_CloseSpecialWindows then
+		old_CloseSpecialWindows = CloseSpecialWindows
+		CloseSpecialWindows = function()
+			local found = old_CloseSpecialWindows()
+			return self:CloseAll() or found
+		end
+	end
 	local app = reg:GetOptionsTable(appName)
 	if not app then
 		error(("%s isn't registed with AceConfigRegistry, unable to open config"):format(appName), 2)
@@ -1869,7 +1827,7 @@ function AceConfigDialog:Open(appName, container, ...)
 	local option = options
 	if type(container) == "table" and container.type == "BlizOptionsGroup" and #path > 0 then
 		for i = 1, #path do
-			option = GetSubOption(option, path[i])
+			option = options.args[path[i]]
 		end
 		name = format("%s - %s", name, GetOptionsMemberValue("name", option, options, path, appName))
 	end
@@ -1880,7 +1838,9 @@ function AceConfigDialog:Open(appName, container, ...)
 		f:ReleaseChildren()
 		f:SetUserData("appName", appName)
 		f:SetUserData("iscustom", true)
-		f:SetUserData("basepath", #path > 0 and copy(path) or nil)
+		if #path > 0 then
+			f:SetUserData("basepath", copy(path))
+		end
 		local status = AceConfigDialog:GetStatusTable(appName)
 		if not status.width then
 			status.width =  700
@@ -1895,7 +1855,6 @@ function AceConfigDialog:Open(appName, container, ...)
 			f:SetTitle(name or "")
 		end
 	else
-		self.frame.closing[appName] = nil
 		if not self.OpenFrames[appName] then
 			f = gui:Create("Frame")
 			self.OpenFrames[appName] = f
@@ -1905,8 +1864,9 @@ function AceConfigDialog:Open(appName, container, ...)
 		f:ReleaseChildren()
 		f:SetCallback("OnClose", FrameOnClose)
 		f:SetUserData("appName", appName)
-		escapeFrame:Show()
-		f:SetUserData("basepath", #path > 0 and copy(path) or nil)
+		if #path > 0 then
+			f:SetUserData("basepath", copy(path))
+		end
 		f:SetTitle(name or "")
 		local status = AceConfigDialog:GetStatusTable(appName)
 		f:SetStatusTable(status)
@@ -1917,6 +1877,11 @@ function AceConfigDialog:Open(appName, container, ...)
 		f:Show()
 	end
 	del(path)
+
+	if AceConfigDialog.frame.closeAll then
+		-- close all is set, but thats not good, since we're just opening here, so force it
+		AceConfigDialog.frame.closeAllOverride[appName] = true
+	end
 end
 
 -- convert pre-39 BlizOptions structure to the new format
@@ -1939,20 +1904,9 @@ local function FeedToBlizPanel(widget, event)
 end
 
 local function ClearBlizPanel(widget, event)
-	AceConfigDialog.frame.panels[widget] = true
+	local appName = widget:GetUserData("appName")
+	AceConfigDialog.frame.closing[appName] = true
 	AceConfigDialog.frame:SetScript("OnUpdate", RefreshOnUpdate)
-end
-
-for appName, panels in pairs(AceConfigDialog.BlizOptions) do
-	for _, widget in pairs(panels) do
-		if widget:GetUserData("appName") == appName then
-			widget:SetCallback("OnShow", FeedToBlizPanel)
-			widget:SetCallback("OnHide", ClearBlizPanel)
-			if widget.children and next(widget.children) and not widget:IsVisible() then
-				ClearBlizPanel(widget)
-			end
-		end
-	end
 end
 
 --- Add an option table into the Blizzard Interface Options panel.

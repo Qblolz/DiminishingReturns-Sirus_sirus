@@ -20,64 +20,21 @@ addon:RegisterAddonSupport('Gladius', function()
 
 	addon:RegisterFrameConfig('Gladius', GetDatabase)
 
-	local registered = {}
-
 	local function SetupFrame(frame)
-		local anchor = frame:GetParent()
-		if not anchor or anchor == UIParent then
-			anchor = frame
-		end
-		return addon:SpawnFrame(anchor, frame, GetDatabase)
+		return addon:SpawnFrame(frame:GetParent(), frame, GetDatabase)
 	end
 
-	local function RegisterSecure(secure)
-		if type(secure) ~= "table" or not secure.GetName then return end
-		local name = secure:GetName()
-		if not name and secure.GetParent then
-			secure = secure:GetParent()
-			name = secure and secure.GetName and secure:GetName()
-		end
-		if not name or registered[name] then return end
-		registered[name] = true
-		addon:RegisterFrame(name, SetupFrame)
-	end
-
-	local function AttachUnit(unit)
-		if not unit or not Gladius then return end
-		local button = Gladius.buttons and Gladius.buttons[unit]
-		if not button then
-			button = _G["GladiusButton"..unit] or _G["GladiusButtonFrame"..unit]
-		end
-		if not button then return end
-		RegisterSecure(button.secure or button)
-	end
-
-	local function OnGladiusUpdate(gladius, unit)
-		AttachUnit(unit)
-	end
-
-	local function TryHook(method)
-		if type(Gladius) == "table" and type(Gladius[method]) == "function" then
-			hooksecurefunc(Gladius, method, OnGladiusUpdate)
+	local needHook = false
+	for i = 1,5 do
+		if not addon:RegisterFrame('GladiusButton'..i, SetupFrame) then
+			needHook = true
 		end
 	end
 
-	for i = 1, 5 do
-		RegisterSecure(_G["GladiusButton"..i])
-		RegisterSecure(_G["GladiusButtonarena"..i])
-		AttachUnit("arena"..i)
-		AttachUnit(i)
+	if needHook then
+		hooksecurefunc(Gladius, 'UpdateAttribute', function(gladius, unit)
+			addon.CheckFrame(gladius.buttons[unit].secure)
+		end)
 	end
-
-	if type(Gladius) == "table" and type(Gladius.buttons) == "table" then
-		for unit in pairs(Gladius.buttons) do
-			AttachUnit(unit)
-		end
-	end
-
-	TryHook("CreateButton")
-	TryHook("UpdateAttribute")
-	TryHook("UpdateUnit")
-	TryHook("UpdateFrame")
 	
 end)

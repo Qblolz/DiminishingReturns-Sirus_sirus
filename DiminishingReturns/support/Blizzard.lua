@@ -1,125 +1,105 @@
-local addon = DiminishingReturns
+--[[
+Diminishing Returns - Attach diminishing return icons to unit frames.
+Copyright 2009-2012 Adirelle (adirelle@gmail.com)
+All rights reserved.
+--]]
+
+local addon = _G.DiminishingReturns
 if not addon then return end
-
-local db, compactParty
-
-local function AttachCompactParty()
-	if not db or not compactParty or not compactParty.memberUnitFrames then return end
-	for _, member in ipairs(compactParty.memberUnitFrames) do
-		local function GetDatabase()
-			local unit = member.unit or member.unitToken
-			if unit and (unit == "player" or unit:match("^party[1-4]$")) then
-				return db.profile[unit], db
-			end
-		end
-		addon:SpawnFrame(member, member, GetDatabase, true)
-	end
-end
 
 -- FrameXML is a internal fake to have this working like other support
 addon:RegisterAddonSupport('FrameXML', function()
-	
-	db = addon.db:RegisterNamespace('Blizzard', {profile={
-		target = {
-			enabled = false,
-			iconSize = 16,
-			direction = 'BOTTOM',
-			spacing = 2,
-			anchorPoint = 'TOPLEFT',
-			relPoint = 'TOPRIGHT',
-			xOffset = -25,
-			yOffset = -20,
-		},
-		focus = {
-			enabled = false,
-			iconSize = 16,
-			direction = 'RIGHT',
-			spacing = 2,
-			anchorPoint = 'TOPLEFT',
-			relPoint = 'BOTTOMLEFT',
-			xOffset = 14,
-			yOffset = 28,
-		},
-		player = {
-			enabled = false,
-			iconSize = 16,
-			direction = 'BOTTOM',
-			spacing = 2,
-			anchorPoint = 'TOPLEFT',
-			relPoint = 'TOPRIGHT',
-			xOffset = -25,
-			yOffset = -20,
-		},
-		party1 = {
-			enabled = false,
-			iconSize = 16,
-			direction = 'RIGHT',
-			spacing = 2,
-			anchorPoint = 'RIGHT',
-			relPoint = 'LEFT',
-			xOffset = 0,
-			yOffset = 0,
-		},
-		party2 = {
-			enabled = false,
-			iconSize = 16,
-			direction = 'RIGHT',
-			spacing = 2,
-			anchorPoint = 'RIGHT',
-			relPoint = 'LEFT',
-			xOffset = 0,
-			yOffset = 0,
-		},
-		party3 = {
-			enabled = false,
-			iconSize = 16,
-			direction = 'RIGHT',
-			spacing = 2,
-			anchorPoint = 'RIGHT',
-			relPoint = 'LEFT',
-			xOffset = 0,
-			yOffset = 0,
-		},
-		party4 = {
-			enabled = false,
-			iconSize = 16,
-			direction = 'RIGHT',
-			spacing = 2,
-			anchorPoint = 'RIGHT',
-			relPoint = 'LEFT',
-			xOffset = 0,
-			yOffset = 0,
-		},
-	}})
+	--<GLOBALS
+	local _G = _G
+	local CreateFrame = _G.CreateFrame
+	local GetBuildInfo = _G.GetBuildInfo
+	local gsub = _G.gsub
+	--GLOBALS>
 
-	-- После контроля враждебный неймплейт пропадает. Иконка остаётся на фрейме цели и фокуса.
-	if db.profile.trackControlledTarget == nil then
-		db.profile.target.enabled = true
-		db.profile.focus.enabled = true
-		db.profile.trackControlledTarget = true
-	end
-	
+	local defaults = {
+		profile = {
+			['**'] = {
+				enabled = true,
+				iconSize = 16,
+				spacing = 2,
+			},
+			player = {
+				direction = 'RIGHT',
+				anchorPoint = 'BOTTOMLEFT',
+				relPoint = 'TOPLEFT',
+				xOffset = 110,
+				yOffset = -20,
+			},
+			target = {
+				direction = 'RIGHT',
+				anchorPoint = 'BOTTOMLEFT',
+				relPoint = 'TOPLEFT',
+				xOffset = 8,
+				yOffset = -20,
+			},
+			party = {
+				direction = 'RIGHT',
+				anchorPoint = 'TOPLEFT',
+				relPoint = 'TOPRIGHT',
+				xOffset = -8,
+				yOffset = -28,
+			}
+		}
+	}
+	defaults.profile.focus = defaults.profile.target
+	defaults.profile.party = defaults.profile.target
+
+	local db = addon.db:RegisterNamespace('Blizzard', defaults)
+
 	local function RegisterFrame(name, unit)
-		local function GetDatabase() return db.profile[unit], db end
-		local label = unit == 'player' and PLAYER or addon.L[unit]
-		addon:RegisterFrameConfig('Blizzard: '..label, GetDatabase)
+		local refUnit = gsub(unit, "%d+$", "")
+		local function GetDatabase() return db.profile[refUnit], db end
+		addon:RegisterFrameConfig('Blizzard: '..addon.L[refUnit], GetDatabase)
 		addon:RegisterFrame(name, function(frame)
-			return addon:SpawnFrame(frame, frame, GetDatabase)
+			return addon:SpawnFrame(frame, frame, GetDatabase, nil, refUnit)
 		end)
 	end
 
 	RegisterFrame('TargetFrame', 'target')
 	RegisterFrame('FocusFrame', 'focus')
 	RegisterFrame('PlayerFrame', 'player')
-	for i = 1,4 do
+	for i = 1, 4 do
 		RegisterFrame('PartyMemberFrame'..i, 'party'..i)
 	end
-	AttachCompactParty()
-end)
 
-addon:RegisterAddonSupport('Blizzard_CompactRaidFrames', function()
-	compactParty = CompactPartyFrame
-	AttachCompactParty()
-	addon:AttachCompactArena(CompactArenaFrame)
+	-- The Dragonflight-style client uses CompactPartyFrameMember1..5 for
+	-- party frames instead of PartyMemberFrame1..4. Their unit token is
+	-- stored on the frame itself (the player's own frame is "player", which
+	-- is already handled by PlayerFrame above).
+	local function SpawnCompactFrame(frame)
+		if not frame or frame.drAttached then return end
+		local unit = frame.unit
+		if not unit or unit == "" then return end
+		frame.drAttached = true
+		local function GetDatabase() return db.profile.party, db end
+		return addon:SpawnFrame(frame, frame, GetDatabase, function()
+			local currentUnit = frame.unit
+			if not currentUnit or currentUnit == "" or currentUnit == "player" then
+				return ""
+			end
+			return currentUnit
+		end, "party")
+	end
+
+	local function SpawnCompactFrames()
+		for i = 1, 5 do
+			SpawnCompactFrame(_G['CompactPartyFrameMember'..i])
+		end
+	end
+
+	local retryFrame = CreateFrame('Frame')
+	retryFrame:RegisterEvent('PLAYER_ENTERING_WORLD')
+	retryFrame:RegisterEvent('GROUP_ROSTER_UPDATE')
+	retryFrame:SetScript('OnEvent', function()
+		C_Timer.After(0.2, SpawnCompactFrames)
+	end)
+	SpawnCompactFrames()
+
+	return 'supported', GetBuildInfo()
 end)
 

@@ -8,7 +8,7 @@ local AGSMW = LibStub("AceGUISharedMediaWidgets-1.0")
 
 do
 	local widgetType = "LSM30_Font"
-	local widgetVersion = 1012
+	local widgetVersion = 10
 
 	local contentFrameCache = {}
 	local function ReturnSelf(self)
@@ -36,7 +36,7 @@ do
 				frame:SetHeight(18)
 				frame:SetHighlightTexture([[Interface\QuestFrame\UI-QuestTitleHighlight]], "ADD")
 				frame:SetScript("OnClick", ContentOnClick)
-			local check = frame:CreateTexture(nil, "OVERLAY")
+			local check = frame:CreateTexture("OVERLAY")
 				check:SetWidth(16)
 				check:SetHeight(16)
 				check:SetPoint("LEFT",frame,"LEFT",1,-1)
@@ -44,8 +44,8 @@ do
 				check:Hide()
 			frame.check = check
 			local text = frame:CreateFontString(nil,"OVERLAY","GameFontWhite")
-				text:SetPoint("TOPLEFT", check, "TOPRIGHT", 1, 0)
-				text:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -2, 0)
+				text:SetPoint("LEFT", check, "RIGHT", 1, 0)
+				text:SetPoint("RIGHT", frame, "RIGHT", -2, 0)
 				text:SetJustifyH("LEFT")
 				text:SetText("Test Test Test Test Test Test Test")
 			frame.text = text
@@ -56,7 +56,6 @@ do
 	end
 
 	local function OnAcquire(self)
-		self:SetList()
 		self:SetHeight(44)
 		self:SetWidth(200)
 	end

@@ -1,4 +1,4 @@
-local Type, Version = "MultiLineEditBox", 1028
+local Type, Version = "MultiLineEditBox", 28
 local AceGUI = LibStub and LibStub("AceGUI-3.0", true)
 if not AceGUI or (AceGUI:GetWidgetVersion(Type) or 0) >= Version then return end
 
@@ -6,7 +6,7 @@ if not AceGUI or (AceGUI:GetWidgetVersion(Type) or 0) >= Version then return end
 local pairs = pairs
 
 -- WoW APIs
-local GetCursorInfo, GetSpellBookItemName, ClearCursor = GetCursorInfo, GetSpellBookItemName, ClearCursor
+local GetCursorInfo, GetSpellInfo, ClearCursor = GetCursorInfo, GetSpellInfo, ClearCursor
 local CreateFrame, UIParent = CreateFrame, UIParent
 local _G = _G
 
@@ -106,13 +106,10 @@ end
 local function OnReceiveDrag(self)                                               -- EditBox / ScrollFrame
 	local type, id, info = GetCursorInfo()
 	if type == "spell" then
-		local rank
-		info, rank = GetSpellBookItemName(id, info)
-		if info and rank and rank:match("%d") then info = info.."("..rank..")" end
+		info = GetSpellInfo(id, info)
 	elseif type ~= "item" then
 		return
 	end
-	if not info then return end
 	ClearCursor()
 	self = self.obj
 	local editBox = self.editBox

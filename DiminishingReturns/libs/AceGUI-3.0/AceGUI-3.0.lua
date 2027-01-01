@@ -25,13 +25,13 @@
 -- @class file
 -- @name AceGUI-3.0
 -- @release $Id$
-local ACEGUI_MAJOR, ACEGUI_MINOR = "AceGUI-3.0", 1041
+local ACEGUI_MAJOR, ACEGUI_MINOR = "AceGUI-3.0", 39
 local AceGUI, oldminor = LibStub:NewLibrary(ACEGUI_MAJOR, ACEGUI_MINOR)
 
 if not AceGUI then return end -- No upgrade needed
 
 -- Lua APIs
-local tconcat, tinsert, wipe = table.concat, table.insert, table.wipe
+local tconcat, tinsert = table.concat, table.insert
 local select, pairs, next, type = select, pairs, next, type
 local error, assert, loadstring = error, assert, loadstring
 local setmetatable, rawget, rawset = setmetatable, rawget, rawset
@@ -204,8 +204,6 @@ end
 -- If this widget is a Container-Widget, all of its Child-Widgets will be releases as well.
 -- @param widget The widget to release
 function AceGUI:Release(widget)
-	if widget.isQueuedForRelease then return end
-	widget.isQueuedForRelease = true
 	safecall(widget.PauseLayout, widget)
 	widget.frame:Hide()
 	widget:Fire("OnRelease")
@@ -236,24 +234,7 @@ function AceGUI:Release(widget)
 		widget.content.width = nil
 		widget.content.height = nil
 	end
-	widget.isQueuedForRelease = nil
 	delWidget(widget, widget.type)
-end
-
---- Check if a widget is currently in the process of being released
--- This function check if this widget, or any of its parents (in which case it'll be released shortly as well)
--- are currently being released. This allows addon to handle any callbacks accordingly.
--- @param widget The widget to check
-function AceGUI:IsReleasing(widget)
-	if widget.isQueuedForRelease then
-		return true
-	end
-
-	if widget.parent and widget.parent.AceGUIWidgetVersion then
-		return AceGUI:IsReleasing(widget.parent)
-	end
-
-	return false
 end
 
 -----------
@@ -380,10 +361,6 @@ do
 
 	WidgetBase.Release = function(self)
 		AceGUI:Release(self)
-	end
-
-	WidgetBase.IsReleasing = function(self)
-		return AceGUI:IsReleasing(self)
 	end
 
 	WidgetBase.SetPoint = function(self, ...)
@@ -516,14 +493,14 @@ do
 		end
 	end
 
-	local function FrameResize(this, width, height)
+	local function FrameResize(this)
 		local self = this.obj
 		if this:GetWidth() and this:GetHeight() then
 			if self.OnWidthSet then
-				self:OnWidthSet(width or this:GetWidth())
+				self:OnWidthSet(this:GetWidth())
 			end
 			if self.OnHeightSet then
-				self:OnHeightSet(height or this:GetHeight())
+				self:OnHeightSet(this:GetHeight())
 			end
 		end
 	end

@@ -150,10 +150,7 @@ Data.spells = {
 	[1330] = "silence",
 
     -- Arcane Torrent
-    [375001 ] = "silence",
-
-    -- Arcane Torrent
-    [316420] = "silence",
+    [375001] = "silence",
 	
 	-- Silence
 	[15487] = "silence",
@@ -306,8 +303,8 @@ Data.spells = {
     [30283] = "ctrlstun",
     [30413] = "ctrlstun",
     [30414] = "ctrlstun",
-	[47846] = "ctrlstun",
-    [47847] = "ctrlstun",
+    [47846] = "ctrlstun",
+	[47847] = "ctrlstun",
 
     -- Holy Wrath
     [2812] = "ctrlstun",
@@ -450,6 +447,18 @@ Data.spells = {
 	[64804] = "entrapment",
 	[64804] = "entrapment",
 	[19185] = "entrapment",
+
+	--[[ MONK (Sirus 5.4.8) ]]--
+	-- Fill these in as IDs are confirmed. The lines below are only a
+	-- commented template; move each entry into the proper category section
+	-- above once verified.
+	-- [116705] = "silence",  -- Spear Hand Strike
+	-- [119381] = "ctrlstun", -- Leg Sweep
+	-- [113656] = "ctrlstun", -- Fists of Fury
+	-- [119392] = "ctrlstun", -- Charging Ox Wave
+	-- [115078] = "disorient", -- Paralysis
+	-- [116844] = "disorient", -- Ring of Peace
+	-- [117368] = "disarm",   -- Grapple Weapon
 }
 
 -- DR Category names

@@ -1,7 +1,7 @@
 --[[-----------------------------------------------------------------------------
 ColorPicker Widget
 -------------------------------------------------------------------------------]]
-local Type, Version = "ColorPicker", 1026
+local Type, Version = "ColorPicker-ElvUI", 25
 local AceGUI = LibStub and LibStub("AceGUI-3.0", true)
 if not AceGUI or (AceGUI:GetWidgetVersion(Type) or 0) >= Version then return end
 
@@ -13,12 +13,16 @@ local CreateFrame, UIParent = CreateFrame, UIParent
 
 -- Global vars/functions that we don't upvalue since they might get hooked, or upgraded
 -- List them here for Mikk's FindGlobals script
--- GLOBALS: ColorPickerFrame, OpacitySliderFrame
+-- GLOBALS: ColorPickerFrame, OpacitySliderFrame, ColorPPDefault
 
 --[[-----------------------------------------------------------------------------
 Support functions
 -------------------------------------------------------------------------------]]
 local function ColorCallback(self, r, g, b, a, isAlpha)
+	-- this will block an infinite loop from `E.GrabColorPickerValues`
+	-- which is caused when we set values into the color picker again on `OnValueChanged`
+	if ColorPickerFrame.noColorCallback then return end
+
 	if not self.HasAlpha then
 		a = 1
 	end
@@ -46,61 +50,45 @@ local function Control_OnLeave(frame)
 	frame.obj:Fire("OnLeave")
 end
 
-local activePicker
-local function OwnsPicker(self, picker)
-	return activePicker == picker and self.picker == picker and ColorPickerFrame.func == picker.color
-		and ColorPickerFrame.opacityFunc == picker.opacity and ColorPickerFrame.cancelFunc == picker.cancel
-end
-
-local function ReleasePicker(self)
-	local picker = self.picker
-	if not picker then return end
-	local owned = OwnsPicker(self, picker)
-	self.picker = nil
-	if activePicker == picker then activePicker = nil end
-	if owned then
-		ColorPickerFrame.func = nil
-		ColorPickerFrame.opacityFunc = nil
-		ColorPickerFrame.cancelFunc = nil
-		ColorPickerFrame:Hide()
-	end
-end
-
 local function ColorSwatch_OnClick(frame)
+	ColorPickerFrame:Hide()
 	local self = frame.obj
 	if not self.disabled then
-		ColorPickerFrame:Hide()
 		ColorPickerFrame:SetFrameStrata("FULLSCREEN_DIALOG")
 		ColorPickerFrame:SetFrameLevel(frame:GetFrameLevel() + 10)
 		ColorPickerFrame:SetClampedToScreen(true)
 
-		local picker = {}
-		self.picker = picker
-		activePicker = picker
-		local function Update(isAlpha)
-			if not picker.ready or not OwnsPicker(self, picker) then return end
+		ColorPickerFrame.func = function()
 			local r, g, b = ColorPickerFrame:GetColorRGB()
 			local a = 1 - OpacitySliderFrame:GetValue()
-			ColorCallback(self, r, g, b, a, isAlpha)
+			ColorCallback(self, r, g, b, a)
 		end
-		local r, g, b, a = self.r, self.g, self.b, self.a
-		picker.color = function() Update(false) end
-		picker.opacity = function() Update(true) end
-		picker.cancel = function()
-			if picker.ready and OwnsPicker(self, picker) then
-				ColorCallback(self, r, g, b, a, true)
-			end
-		end
-		ColorPickerFrame.func = picker.color
-		ColorPickerFrame.opacityFunc = picker.opacity
-		ColorPickerFrame.cancelFunc = picker.cancel
+
 		ColorPickerFrame.hasOpacity = self.HasAlpha
+		ColorPickerFrame.opacityFunc = function()
+			local r, g, b = ColorPickerFrame:GetColorRGB()
+			local a = 1 - OpacitySliderFrame:GetValue()
+			ColorCallback(self, r, g, b, a, true)
+		end
+
+		local r, g, b, a = self.r, self.g, self.b, self.a
 		if self.HasAlpha then
 			ColorPickerFrame.opacity = 1 - (a or 0)
 		end
 		ColorPickerFrame:SetColorRGB(r, g, b)
+
+		if ColorPPDefault and self.dR and self.dG and self.dB then
+			local alpha = 1
+			if self.dA then alpha = 1 - self.dA end
+			if not ColorPPDefault.colors then ColorPPDefault.colors = {} end
+			ColorPPDefault.colors.r, ColorPPDefault.colors.g, ColorPPDefault.colors.b, ColorPPDefault.colors.a = self.dR, self.dG, self.dB, alpha
+		end
+
+		ColorPickerFrame.cancelFunc = function()
+			ColorCallback(self, r, g, b, a, true)
+		end
+
 		ColorPickerFrame:Show()
-		picker.ready = true
 	end
 	AceGUI:ClearFocus()
 end
@@ -118,17 +106,21 @@ local methods = {
 		self:SetLabel(nil)
 	end,
 
-	["OnRelease"] = ReleasePicker,
+	-- ["OnRelease"] = nil,
 
 	["SetLabel"] = function(self, text)
 		self.text:SetText(text)
 	end,
 
-	["SetColor"] = function(self, r, g, b, a)
+	["SetColor"] = function(self, r, g, b, a, defaultR, defaultG, defaultB, defaultA)
 		self.r = r
 		self.g = g
 		self.b = b
 		self.a = a or 1
+		self.dR = defaultR or self.dR
+		self.dG = defaultG or self.dG
+		self.dB = defaultB or self.dB
+		self.dA = defaultA or self.dA
 		self.colorSwatch:SetVertexColor(r, g, b, a)
 	end,
 
@@ -139,7 +131,6 @@ local methods = {
 	["SetDisabled"] = function(self, disabled)
 		self.disabled = disabled
 		if self.disabled then
-			ReleasePicker(self)
 			self.frame:Disable()
 			self.text:SetTextColor(0.5, 0.5, 0.5)
 		else

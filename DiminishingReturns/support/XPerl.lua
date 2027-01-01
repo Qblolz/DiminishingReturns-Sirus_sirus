@@ -1,44 +1,52 @@
-local addon = DiminishingReturns
+--[[
+Diminishing Returns - Attach diminishing return icons to unit frames.
+Copyright 2009-2012 Adirelle (adirelle@gmail.com)
+All rights reserved.
+--]]
 
+local addon = _G.DiminishingReturns
 if not addon then return end
 
-addon:RegisterAddonSupport('XPerl', function()
-      local defaults = {
-            enabled = true,
-            iconSize = 24,
-            direction = 'RIGHT',
-            spacing = 2,
-            anchorPoint = 'BOTTOMLEFT',
-            relPoint = 'TOPLEFT',
-            xOffset = 4,
-            yOffset = 4,
-      }
+local function XPerlSupport(addonName)
+	return function()
+		--<GLOBALS
+		local _G = _G
+		local GetAddOnMetadata = _G.GetAddOnMetadata
+		local gsub = _G.gsub
+		local hooksecurefunc = _G.hooksecurefunc
+		--GLOBALS>
 
-		local db = addon.db:RegisterNamespace('XPerl', {profile={
-			target = defaults,
-			focus  = defaults,
-			player = defaults,
+		local db = addon.db:RegisterNamespace(addonName, {profile={
+			['*'] = {
+				enabled = true,
+				iconSize = 24,
+				direction = 'RIGHT',
+				spacing = 2,
+				anchorPoint = 'BOTTOMLEFT',
+				relPoint = 'TOPLEFT',
+				xOffset = 4,
+				yOffset = 4,
+			}
 		}})
 
 		local function ucfirst(s)
 			return s:sub(1,1):upper()..s:sub(2)
 		end
 
-      local function RegisterFrame(unit)
-		local function GetDatabase() return db.profile[unit], db end
-		local label = unit == 'player' and PLAYER or addon.L[unit]
-		addon:RegisterFrameConfig('XPerl: '..label, GetDatabase)
-		return addon:RegisterFrame('XPerl_'..ucfirst(unit), function(frame)
-			  return addon:SpawnFrame(frame, frame, GetDatabase)
+		addon:RegisterCommonFrames(function(unit)
+			local refUnit = gsub(unit, "%d+$", "")
+			local function GetDatabase() return db.profile[refUnit], db end
+			addon:RegisterFrameConfig(addonName..': '..addon.L[refUnit], GetDatabase)
+			return addon:RegisterFrame('XPerl_'..ucfirst(unit), function(frame)
+				return addon:SpawnFrame(frame, frame, GetDatabase)
+			end)
 		end)
 
-      end
+		hooksecurefunc('XPerl_SecureUnitButton_OnLoad', addon.CheckFrame)
 
-      local gotTarget = RegisterFrame('target')
-      local gotFocus  = RegisterFrame('focus')
-      local gotPlayer = RegisterFrame('player')
+		return 'unknown', GetAddOnMetadata(addonName, 'Version')
+	end
+end
 
-	if (not gotTarget or not gotFocus or not gotPlayer) and type(XPerl_SecureUnitButton_OnLoad) == 'function' then
-            hooksecurefunc('XPerl_SecureUnitButton_OnLoad', addon.CheckFrame)
-      end
-end)
+addon:RegisterAddonSupport('XPerl', XPerlSupport('XPerl'))
+addon:RegisterAddonSupport('ZPerl', XPerlSupport('ZPerl'))
