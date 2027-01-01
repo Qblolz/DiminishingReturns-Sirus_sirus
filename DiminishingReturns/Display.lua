@@ -63,10 +63,10 @@ local iconMeta = { __index = iconProto }
 
 function iconProto:UpdateTimer()
 	local timer = self.timer
-	if not timer.expireTime then return end
+	if not timer or not timer.expireTime then return end
 	local timeLeft = timer.expireTime - GetTime()
 	if timeLeft <= 0 then
-		timer.expireTimer, timer.timeLeft = nil, nil
+		timer.expireTime, timer.timeLeft = nil, nil
 		return timer:Hide()
 	elseif timeLeft < 3 and addon.db.profile.bigTimer then
 		timeLeft = format("%.1f", ceil(timeLeft * 10) / 10)
@@ -110,6 +110,25 @@ if LBF then
 		data.Normal = self:CreateTexture(nil, "ARTWORK")
 		data.Normal:SetAllPoints(self)
 		self.SetNormalTexture = function(_, ...) return data.Normal:SetTexture(...) end
+
+		-- DR icons are plain frames, while newer LibButtonFacade builds
+		-- unconditionally query optional Button texture methods. Return nil for
+		-- the layers DR does not use (Highlight/Pushed/Disabled/Checked).
+		if not self.GetNormalTexture then
+			self.GetNormalTexture = function() return nil end
+		end
+		if not self.GetHighlightTexture then
+			self.GetHighlightTexture = function() return nil end
+		end
+		if not self.GetPushedTexture then
+			self.GetPushedTexture = function() return nil end
+		end
+		if not self.GetDisabledTexture then
+			self.GetDisabledTexture = function() return nil end
+		end
+		if not self.GetCheckedTexture then
+			self.GetCheckedTexture = function() return nil end
+		end
 
 		-- Register the icon
 		group:AddButton(self, data)

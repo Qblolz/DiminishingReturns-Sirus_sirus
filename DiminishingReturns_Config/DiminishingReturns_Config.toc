@@ -4,7 +4,7 @@
 ## Title: Diminishing Returns - configuration UI
 ## Notes: |@Version: 5@|Diminishing returns configuration interface.
 ## Author: Adirelle, Qblolz (Sirus Reborn adaptation)
-## Version: v1.4.4
+## Version: v1.4.5
 ## X-Date: 2014-11-25T06:34:32Z
 
 ## RequiredDeps: DiminishingReturns
