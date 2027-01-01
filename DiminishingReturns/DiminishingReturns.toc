@@ -1,5 +1,5 @@
 ## Interface: 50400
-## X-SIRUS-VERSION: 2
+## X-SIRUS-VERSION: 7
 
 ## Title: Diminishing Returns
 ## Notes: |@Version: 5@|Attach diminishing return icons to unit frames.
